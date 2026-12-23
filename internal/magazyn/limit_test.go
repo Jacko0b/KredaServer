@@ -11,8 +11,6 @@ import (
 	"uuid"
 )
 
-const najwiecejKawalkow = 64 // tyle wpisów może mieć jeden element
-
 // duzyElement zajmuje 8×8 kawałków, zaczynając od podanej kolumny.
 func duzyElement(id uuid.UUID, kolumna int64) Element {
 	obrys := Obrys{X0: kolumna * bokKawalka, X1: (kolumna+8)*bokKawalka - 1, Y1: 8*bokKawalka - 1}
@@ -39,7 +37,7 @@ func zapiszListy(t *testing.T, m *Magazyn, listy ...Lista) (wersja int64) {
 }
 
 func TestListaPonadLimitNieZapisujeNiczego(t *testing.T) {
-	const pelna = maksWpisow / najwiecejKawalkow
+	const pelna = maksWpisow / maksKawalkow
 	m := otworz(t, nowyFolder(t))
 	id := dodaj(t, m)
 	pierwsza, druga := dodanieDuzych(id, pelna), dodanieDuzych(id, 1)
@@ -75,7 +73,7 @@ func TestTransakcjaNieBierzeListPonadLimit(t *testing.T) {
 	id := dodaj(t, m)
 	// Zapisujący bez własnej gorutyny, żeby było wiadomo, co czeka w kolejce.
 	z := &zapisujacy{baza: m.zapis, kolejka: make(chan zlecenie, 3)}
-	const polowa = maksWpisow / najwiecejKawalkow / 2
+	const polowa = maksWpisow / maksKawalkow / 2
 	for range cap(z.kolejka) {
 		z.kolejka <- zlecenie{lista: dodanieDuzych(id, polowa)}
 	}
@@ -94,7 +92,7 @@ func TestNajdrozszeListyZapisujaSieWCzasieZamykania(t *testing.T) {
 	id := dodaj(t, m)
 	var przesuniecia []Lista
 	for range osoby {
-		dodanie := dodanieDuzych(id, maksWpisow/najwiecejKawalkow/2)
+		dodanie := dodanieDuzych(id, maksWpisow/maksKawalkow/2)
 		zapiszListy(t, m, dodanie)
 		przesuniecie := Lista{ID: uuid.NewV4(), Tablica: id}
 		for _, z := range dodanie.Zmiany {
