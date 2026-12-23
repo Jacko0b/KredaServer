@@ -60,7 +60,7 @@ func ileSladow(t *testing.T, m *Magazyn) (ile int) {
 func TestListaPonadLimitNieZapisujeNiczego(t *testing.T) {
 	const pelna = maksWpisow / maksKawalkow
 	m := otworz(t, nowyFolder(t))
-	id := dodaj(t, m)
+	id := DodajTablice(t, m)
 	pierwsza, druga := dodanieDuzych(id, pelna), dodanieDuzych(id, 1)
 	wersja := zapiszListy(t, m, pierwsza, druga)
 
@@ -91,7 +91,7 @@ func TestListaPonadLimitNieZapisujeNiczego(t *testing.T) {
 
 func TestTransakcjaNieBierzeListPonadLimit(t *testing.T) {
 	m := otworz(t, nowyFolder(t))
-	id := dodaj(t, m)
+	id := DodajTablice(t, m)
 	// Zapisujący bez własnej gorutyny, żeby było wiadomo, co czeka w kolejce.
 	z := &zapisujacy{baza: m.zapis, kolejka: make(chan zlecenie, 3)}
 	const polowa = maksWpisow / maksKawalkow / 2
@@ -108,7 +108,7 @@ func TestTransakcjaNieBierzeListPonadLimit(t *testing.T) {
 
 func TestPelnaPorcjaStarychSladowZostawiaMiejsceNaJednaListe(t *testing.T) {
 	m := otworz(t, nowyFolder(t))
-	id := dodaj(t, m)
+	id := DodajTablice(t, m)
 	dodajStareSlady(t, m, id, maksWpisow)
 	z := &zapisujacy{baza: m.zapis, kolejka: make(chan zlecenie, 3)}
 	for range cap(z.kolejka) {
@@ -125,7 +125,7 @@ func TestPelnaPorcjaStarychSladowZostawiaMiejsceNaJednaListe(t *testing.T) {
 func TestZalegloscSladowZnikaPorcjami(t *testing.T) {
 	const pelna = maksWpisow / maksKawalkow
 	m := otworz(t, nowyFolder(t))
-	id := dodaj(t, m)
+	id := DodajTablice(t, m)
 	// Trzy listy usunięć odchodzą w tej samej sekundzie, a porcja miesza ich ślady. Ostatnia lista usuwa pół porcji.
 	var usuniecia []Lista
 	for _, ile := range []int{pelna, pelna, pelna / 2} {
@@ -185,7 +185,7 @@ func TestNajdrozszeListyZapisujaSieWCzasieZamykania(t *testing.T) {
 func sprawdzCzasZamykania(t *testing.T, stareSlady int) {
 	const osoby = 10
 	m := otworz(t, nowyFolder(t))
-	id := dodaj(t, m)
+	id := DodajTablice(t, m)
 	var przesuniecia []Lista
 	for range osoby {
 		dodanie := dodanieDuzych(id, maksWpisow/maksKawalkow/2)

@@ -51,10 +51,7 @@ func nowaTablica(t *testing.T) tablica {
 // inna zakłada drugą tablicę w tym samym magazynie.
 func (b tablica) inna() tablica {
 	b.t.Helper()
-	b.id, b.autor = uuid.NewV4(), uuid.NewV4()
-	if err := b.m.DodajTablice(b.t.Context(), b.id); err != nil {
-		b.t.Fatal(err)
-	}
+	b.id, b.autor = magazyn.DodajTablice(b.t, b.m), uuid.NewV4()
 	return b
 }
 

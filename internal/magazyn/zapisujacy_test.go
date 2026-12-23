@@ -19,7 +19,7 @@ func listaZKreska(tablica uuid.UUID) Lista {
 func TestZamknietyMagazynMaWszystkiePrzyjeteListy(t *testing.T) {
 	folder := nowyFolder(t)
 	m := otworz(t, folder)
-	id := dodaj(t, m)
+	id := DodajTablice(t, m)
 
 	var grupa sync.WaitGroup
 	var blokada sync.Mutex
@@ -54,7 +54,7 @@ func TestZamknietyMagazynMaWszystkiePrzyjeteListy(t *testing.T) {
 
 func TestOdrzuconeListy(t *testing.T) {
 	m := otworz(t, nowyFolder(t))
-	id := dodaj(t, m)
+	id := DodajTablice(t, m)
 	pierwsza := listaZKreska(id)
 	if _, err := m.Zapisz(t.Context(), pierwsza); err != nil {
 		t.Fatal(err)
@@ -77,7 +77,7 @@ func TestOdrzuconeListy(t *testing.T) {
 
 func TestWersjaZPrzyszlosciCzytaKawalekOdNowa(t *testing.T) {
 	m := otworz(t, nowyFolder(t))
-	id := dodaj(t, m)
+	id := DodajTablice(t, m)
 	wersja, err := m.Zapisz(t.Context(), listaZKreska(id))
 	if err != nil {
 		t.Fatal(err)
