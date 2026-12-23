@@ -15,6 +15,7 @@ linters:
     depguard:
       # Serwis woła tylko to, co ma w "allow", a pakiet bez własnej reguły nie woła żadnego serwisu.
       # Tryb lax przepuszcza biblioteki, a przy serwisach wygrywa dokładniejszy wpis, czyli "allow".
+      # Na liście jest też sam serwis, bo test w osobnym pakiecie (np. konta_test) importuje to, co sprawdza.
       # Znak $ kończy nazwę, więc zgoda na pakiet nie obejmuje jego podpakietów.
       rules:
         serwer:
@@ -24,6 +25,7 @@ linters:
             - pkg: github.com/KredaWhiteboard/KredaServer/internal
               desc: "tego wywołania nie ma na liście dozwolonych w .golangci.yml"
           allow:
+            - github.com/KredaWhiteboard/KredaServer/internal/serwer$
             - github.com/KredaWhiteboard/KredaServer/internal/konta$
             - github.com/KredaWhiteboard/KredaServer/internal/pokoj$
             - github.com/KredaWhiteboard/KredaServer/internal/obrazy$
@@ -32,6 +34,7 @@ linters:
           list-mode: lax
           deny: *serwisy
           allow:
+            - github.com/KredaWhiteboard/KredaServer/internal/konta$
             - github.com/KredaWhiteboard/KredaServer/internal/magazyn$
         # Z pakietu konta wolno tu używać tylko typu Przepustka. Depguard widzi całe pakiety, więc tego nie sprawdzi.
         pokoj:
@@ -39,6 +42,7 @@ linters:
           list-mode: lax
           deny: *serwisy
           allow:
+            - github.com/KredaWhiteboard/KredaServer/internal/pokoj$
             - github.com/KredaWhiteboard/KredaServer/internal/konta$
             - github.com/KredaWhiteboard/KredaServer/internal/protokol$
             - github.com/KredaWhiteboard/KredaServer/internal/magazyn$
@@ -48,9 +52,22 @@ linters:
           list-mode: lax
           deny: *serwisy
           allow:
+            - github.com/KredaWhiteboard/KredaServer/internal/obrazy$
             - github.com/KredaWhiteboard/KredaServer/internal/konta$
             - github.com/KredaWhiteboard/KredaServer/internal/magazyn$
-        # Tu trafiają też protokol i magazyn, które nie wołają nikogo. Serwisy składa tylko cmd/kreda.
+        protokol:
+          files: ["**/internal/protokol/**"]
+          list-mode: lax
+          deny: *serwisy
+          allow:
+            - github.com/KredaWhiteboard/KredaServer/internal/protokol$
+        magazyn:
+          files: ["**/internal/magazyn/**"]
+          list-mode: lax
+          deny: *serwisy
+          allow:
+            - github.com/KredaWhiteboard/KredaServer/internal/magazyn$
+        # Serwisy składa tylko cmd/kreda, więc reszta kodu nie woła żadnego.
         pozostale:
           files:
             - "$all"
@@ -59,6 +76,8 @@ linters:
             - "!**/internal/konta/**"
             - "!**/internal/pokoj/**"
             - "!**/internal/obrazy/**"
+            - "!**/internal/protokol/**"
+            - "!**/internal/magazyn/**"
           list-mode: lax
           deny: *serwisy
 formatters:
