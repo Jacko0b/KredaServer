@@ -1,4 +1,4 @@
-// Package serwer zawiera API Kredy i dostęp do bazy.
+// Package serwer zawiera API Kredy: adresy HTTP i listę stron, które mogą je wołać. Nie ma dostępu do bazy.
 package serwer
 
 import (
@@ -11,18 +11,18 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/KredaWhiteboard/KredaServer/internal/konta"
 )
 
 const czasNaZdrowie = 2 * time.Second
 
 type api struct {
-	baza *pgxpool.Pool
+	konta *konta.Konta
 }
 
 // Nowy zwraca API, które przeglądarka może wywołać tylko ze stron z listy dozwolonych źródeł.
-func Nowy(baza *pgxpool.Pool, dozwoloneZrodla []string) http.Handler {
-	a := api{baza: baza}
+func Nowy(k *konta.Konta, dozwoloneZrodla []string) http.Handler {
+	a := api{konta: k}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /zdrowie", a.zdrowie)
 	mux.HandleFunc("POST /whiteboards", a.utworzTablice)
@@ -33,19 +33,19 @@ func Nowy(baza *pgxpool.Pool, dozwoloneZrodla []string) http.Handler {
 func (a api) zdrowie(w http.ResponseWriter, r *http.Request) {
 	ctx, anuluj := context.WithTimeout(r.Context(), czasNaZdrowie)
 	defer anuluj()
-	if err := a.baza.Ping(ctx); err != nil {
+	if err := a.konta.SprawdzBaze(ctx); err != nil {
 		slog.Error("brak połączenia z bazą", "blad", err)
 		http.Error(w, "Brak połączenia z bazą", http.StatusServiceUnavailable)
 	}
 }
 
 func (a api) utworzTablice(w http.ResponseWriter, r *http.Request) {
-	id := uuid.NewV4().String()
-	if _, err := a.baza.Exec(r.Context(), "INSERT INTO whiteboards (id) VALUES ($1)", id); err != nil {
+	id, err := a.konta.UtworzTablice(r.Context())
+	if err != nil {
 		bladSerwera(w, "tworzenie tablicy", err)
 		return
 	}
-	odpowiedzJSON(w, id)
+	odpowiedzJSON(w, id.String())
 }
 
 func (a api) pobierzTablice(w http.ResponseWriter, r *http.Request) {
@@ -56,8 +56,7 @@ func (a api) pobierzTablice(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Błędny identyfikator tablicy", http.StatusBadRequest)
 		return
 	}
-	var istnieje bool
-	err = a.baza.QueryRow(r.Context(), "SELECT EXISTS (SELECT FROM whiteboards WHERE id = $1)", id.String()).Scan(&istnieje)
+	istnieje, err := a.konta.TablicaIstnieje(r.Context(), id)
 	if err != nil {
 		bladSerwera(w, "odczyt tablicy", err)
 		return

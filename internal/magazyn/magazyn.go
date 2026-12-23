@@ -1,0 +1,70 @@
+// Package magazyn trzyma dane Kredy w jednym pliku SQLite. To jedyne miejsce z SQL.
+package magazyn
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+
+	_ "github.com/mattn/go-sqlite3" // sterownik "sqlite3" dla database/sql
+)
+
+// Magazyn ma dwa połączenia z tym samym plikiem. SQLite przyjmuje jeden zapis naraz, więc zapisy czekają
+// w kolejce do swojego połączenia, a w trybie WAL nie wstrzymują odczytów.
+type Magazyn struct {
+	zapis  *sql.DB
+	odczyt *sql.DB
+}
+
+// Otworz tworzy brakujący folder danych, otwiera w nim kreda.db i wykonuje brakujące migracje.
+func Otworz(ctx context.Context, folder string) (*Magazyn, error) {
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return nil, fmt.Errorf("folder danych: %w", err)
+	}
+	plik, err := filepath.Abs(filepath.Join(folder, "kreda.db"))
+	if err != nil {
+		return nil, fmt.Errorf("folder danych: %w", err)
+	}
+	zapis, err := polacz(plik, url.Values{"_txlock": {"immediate"}})
+	if err != nil {
+		return nil, err
+	}
+	if err := migruj(ctx, zapis); err != nil {
+		return nil, errors.Join(fmt.Errorf("migracje: %w", err), zapis.Close())
+	}
+	odczyt, err := polacz(plik, url.Values{"_query_only": {"true"}})
+	if err != nil {
+		return nil, errors.Join(err, zapis.Close())
+	}
+	return &Magazyn{zapis: zapis, odczyt: odczyt}, nil
+}
+
+// polacz przygotowuje jedno połączenie. Ustawienia są w adresie, więc dostaje je też połączenie otwarte ponownie.
+func polacz(plik string, ustawienia url.Values) (*sql.DB, error) {
+	ustawienia.Set("_journal_mode", "WAL")
+	ustawienia.Set("_foreign_keys", "true")
+	ustawienia.Set("_busy_timeout", "5000") // ms, gdy z pliku korzysta też inny proces
+	ustawienia.Set("_cache_size", "-8192")  // wartość ujemna to KiB, czyli 8 MB
+	adres := url.URL{Scheme: "file", Path: plik, RawQuery: ustawienia.Encode()}
+	baza, err := sql.Open("sqlite3", adres.String())
+	if err != nil {
+		return nil, fmt.Errorf("otwarcie bazy: %w", err)
+	}
+	baza.SetMaxOpenConns(1)
+	return baza, nil
+}
+
+// Zamknij kończy pracę z bazą. Zapis zamyka się ostatni, bo wtedy SQLite przenosi dziennik WAL do kreda.db.
+func (m *Magazyn) Zamknij() error {
+	return errors.Join(m.odczyt.Close(), m.zapis.Close())
+}
+
+// Sprawdz zwraca błąd, gdy z bazy nie da się czytać.
+func (m *Magazyn) Sprawdz(ctx context.Context) error {
+	var ile int
+	return m.odczyt.QueryRowContext(ctx, "SELECT count(*) FROM migracje").Scan(&ile)
+}
