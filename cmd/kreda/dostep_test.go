@@ -7,20 +7,14 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
-	"testing/fstest"
 	"uuid"
 
-	"github.com/KredaWhiteboard/KredaServer/internal/konta"
-	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
 	"github.com/KredaWhiteboard/KredaServer/internal/serwer"
 )
-
-const adresTestuDostepu = "http://kreda.test"
 
 // Tylko te adresy architektura otwiera dla każdego. POST /api/konta pilnuje zaproszenie.
 var otwarte = []string{"GET /", "GET /zdrowie", "POST /api/logowanie", "POST /api/konta"}
@@ -30,53 +24,15 @@ const nieznaneAPI = "GET /api/"
 
 var parametr = regexp.MustCompile(`\{[^}]*\}`)
 
-func zadanie(t *testing.T, h http.Handler, metoda, sciezka, tresc string, ciasteczko *http.Cookie) *httptest.ResponseRecorder {
-	t.Helper()
-	r := httptest.NewRequestWithContext(t.Context(), metoda, sciezka, strings.NewReader(tresc))
-	r.Header.Set("Origin", adresTestuDostepu)
-	r.Header.Set("Content-Type", "application/json")
-	if ciasteczko != nil {
-		r.AddCookie(ciasteczko)
-	}
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-	return w
-}
-
-func zaloguj(t *testing.T, h http.Handler, nick, haslo string) *http.Cookie {
-	t.Helper()
-	w := zadanie(t, h, "POST", "/api/logowanie", `{"nick":"`+nick+`","haslo":"`+haslo+`"}`, nil)
-	for _, c := range w.Result().Cookies() {
-		if c.Name == "__Host-kreda" {
-			return c
-		}
-	}
-	t.Fatalf("logowanie %s: status %d, brak ciasteczka", nick, w.Code)
-	return nil
-}
-
 func TestDostepDoWszystkichAdresow(t *testing.T) {
 	t.Parallel()
-	folder := filepath.Join(t.TempDir(), "dane")
+	folder := nowyFolder(t)
+	_, h := otworz(t, folder)
 	const haslo = "Zielona-tablica-7319"
 	for _, nick := range []string{"wlasciciel", "obcy"} {
 		if _, err := komenda(t.Context(), folder, []string{"konto", nick}, strings.NewReader(haslo+"\n")); err != nil {
 			t.Fatalf("kreda konto %s: %v", nick, err)
 		}
-	}
-	dane, err := magazyn.Otworz(t.Context(), folder)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := dane.Zamknij(); err != nil {
-			t.Error(err)
-		}
-	})
-	strona := fstest.MapFS{"index.html": {Data: []byte("strona")}}
-	h, err := serwer.Nowy(konta.Nowe(dane), strona, []string{adresTestuDostepu})
-	if err != nil {
-		t.Fatal(err)
 	}
 
 	wlasciciel := zaloguj(t, h, "wlasciciel", haslo)
@@ -129,13 +85,13 @@ func TestDostepDoWszystkichAdresow(t *testing.T) {
 		}
 		nieistniejaca := zadanie(t, h, metoda, adres(uuid.NewV4().String()), "", obcy)
 		if cudza.Code != http.StatusNotFound || cudza.Code != nieistniejaca.Code ||
-			cudza.Body.String() != nieistniejaca.Body.String() || !sameNaglowki(cudza, nieistniejaca) {
+			cudza.Body.String() != nieistniejaca.Body.String() || !takieSameNaglowki(cudza, nieistniejaca) {
 			t.Errorf("%s: cudza %d %q, nieistniejąca %d %q, a obie miały być tym samym 404",
 				wzorzec, cudza.Code, cudza.Body, nieistniejaca.Code, nieistniejaca.Body)
 		}
 	}
 }
 
-func sameNaglowki(a, b *httptest.ResponseRecorder) bool {
+func takieSameNaglowki(a, b *httptest.ResponseRecorder) bool {
 	return maps.EqualFunc(a.Result().Header, b.Result().Header, slices.Equal[[]string])
 }

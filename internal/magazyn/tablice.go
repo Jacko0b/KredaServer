@@ -12,11 +12,8 @@ import (
 // Rola mówi, kim dana osoba jest na tablicy.
 type Rola string
 
-// Role zapisane w bazie.
-const (
-	Wlasciciel Rola = "wlasciciel"
-	Czlonek    Rola = "czlonek"
-)
+// Wlasciciel to rola osoby, która utworzyła tablicę.
+const Wlasciciel Rola = "wlasciciel"
 
 // Tablica z punktu widzenia jednego z jej członków.
 type Tablica struct {
