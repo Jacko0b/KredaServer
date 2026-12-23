@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"uuid"
@@ -17,7 +18,7 @@ import (
 
 func otworz(t *testing.T) (*magazyn.Magazyn, http.Handler) {
 	t.Helper()
-	dane, err := magazyn.Otworz(t.Context(), t.TempDir())
+	dane, err := magazyn.Otworz(t.Context(), filepath.Join(t.TempDir(), "dane"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +69,17 @@ func TestTablice(t *testing.T) {
 		if w := zapytaj(t, h, "GET", "/whiteboards/"+sciezka); w.Code != chce {
 			t.Errorf("%s: status %d, a miał być %d", sciezka, w.Code, chce)
 		}
+	}
+}
+
+func TestObcaStronaNieWolaAPI(t *testing.T) {
+	_, h := otworz(t)
+	r := httptest.NewRequestWithContext(t.Context(), "POST", "/whiteboards", nil)
+	r.Header.Set("Origin", "http://obcy.test")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusForbidden {
+		t.Errorf("status %d, a miał być 403", w.Code)
 	}
 }
 
