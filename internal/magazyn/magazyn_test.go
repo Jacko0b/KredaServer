@@ -11,6 +11,12 @@ import (
 	"uuid"
 )
 
+// nowyFolder podaje ścieżkę, pod którą nic jeszcze nie ma, więc folder zakłada magazyn.
+func nowyFolder(t *testing.T) string {
+	t.Helper()
+	return filepath.Join(t.TempDir(), "dane")
+}
+
 func otworz(t *testing.T, folder string) *Magazyn {
 	t.Helper()
 	m, err := Otworz(t.Context(), folder)
@@ -61,8 +67,48 @@ func TestNowyFolderJestPrywatny(t *testing.T) {
 	}
 }
 
+func TestFolderDostepnyDlaInnychZatrzymujeStart(t *testing.T) {
+	for _, prawa := range []os.FileMode{0o750, 0o701} {
+		folder := t.TempDir()
+		if err := os.Chmod(folder, prawa); err != nil {
+			t.Fatal(err)
+		}
+		if m, err := Otworz(t.Context(), folder); err == nil {
+			t.Errorf("prawa %o: baza się otworzyła", prawa)
+			if err := m.Zamknij(); err != nil {
+				t.Error(err)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(folder, "kreda.db")); !os.IsNotExist(err) {
+			t.Errorf("prawa %o: plik bazy powstał mimo odmowy (%v)", prawa, err)
+		}
+	}
+}
+
+// Pojedyncza próba często przechodzi nawet bez blokady folderu, dlatego jest ich wiele.
+func TestRownoczesnyPierwszyStart(t *testing.T) {
+	for range 50 {
+		folder := nowyFolder(t)
+		var grupa sync.WaitGroup
+		for range 4 {
+			grupa.Go(func() {
+				m, err := Otworz(t.Context(), folder)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				sprawdzTablice(t, m, dodaj(t, m), true)
+				if err := m.Zamknij(); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		grupa.Wait()
+	}
+}
+
 func TestDaneZostajaPoPonownymOtwarciu(t *testing.T) {
-	folder := t.TempDir()
+	folder := nowyFolder(t)
 	pierwszy, err := Otworz(t.Context(), folder)
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +124,7 @@ func TestDaneZostajaPoPonownymOtwarciu(t *testing.T) {
 }
 
 func TestUstawieniaPolaczen(t *testing.T) {
-	m := otworz(t, t.TempDir())
+	m := otworz(t, nowyFolder(t))
 	for nazwa, baza := range map[string]*sql.DB{"zapis": m.zapis, "odczyt": m.odczyt} {
 		for ustawienie, chce := range map[string]string{"journal_mode": "wal", "foreign_keys": "1", "cache_size": "-8192"} {
 			var jest string
@@ -93,14 +139,14 @@ func TestUstawieniaPolaczen(t *testing.T) {
 }
 
 func TestOdczytNieZapisuje(t *testing.T) {
-	m := otworz(t, t.TempDir())
+	m := otworz(t, nowyFolder(t))
 	if _, err := m.odczyt.ExecContext(t.Context(), "DELETE FROM tablice"); err == nil {
 		t.Error("połączenie do odczytu pozwoliło na zapis")
 	}
 }
 
 func TestRownoczesneZapisyIOdczyty(t *testing.T) {
-	folder := t.TempDir()
+	folder := nowyFolder(t)
 	// Drugi magazyn działa jak druga kopia serwera na tym samym folderze.
 	magazyny := []*Magazyn{otworz(t, folder), otworz(t, folder)}
 	wspolna := dodaj(t, magazyny[0])

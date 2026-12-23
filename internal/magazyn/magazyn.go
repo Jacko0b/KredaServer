@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"path/filepath"
 
 	_ "github.com/mattn/go-sqlite3" // sterownik "sqlite3" dla database/sql
@@ -22,9 +21,13 @@ type Magazyn struct {
 
 // Otworz tworzy brakujący folder danych, otwiera w nim kreda.db i wykonuje brakujące migracje.
 func Otworz(ctx context.Context, folder string) (*Magazyn, error) {
-	if err := os.MkdirAll(folder, 0o700); err != nil {
+	// Kilka programów może wystartować naraz, a SQLite nie zawsze czeka, gdy nowy plik przechodzi w tryb WAL.
+	blokada, err := zajmijFolder(folder)
+	if err != nil {
 		return nil, fmt.Errorf("folder danych: %w", err)
 	}
+	defer func() { _ = blokada.Close() }()
+
 	plik, err := filepath.Abs(filepath.Join(folder, "kreda.db"))
 	if err != nil {
 		return nil, fmt.Errorf("folder danych: %w", err)

@@ -17,7 +17,7 @@ go run ./cmd/kreda
 | Zmienna | Znaczenie |
 |---|---|
 | `PORT` | port HTTP |
-| `KREDA_DANE` | folder danych, serwer sam go tworzy |
+| `KREDA_DANE` | folder danych, serwer sam go tworzy. Istniejący musi mieć prawa 700. |
 | `DOZWOLONE_ZRODLA` | adresy klienta dla CORS, rozdzielone przecinkami |
 
 Wszystkie są wymagane. Serwer przy starcie sam wykonuje migracje. Gdy działa, `GET /zdrowie` zwraca 200.
