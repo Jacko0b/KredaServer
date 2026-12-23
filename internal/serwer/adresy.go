@@ -16,8 +16,8 @@ type adres struct {
 	obsluga chroniona
 }
 
-// chroniona to obsługa razem ze sprawdzeniem prawa. Tworzą ją tylko kazdy, zalogowany i czlonek, więc zwykłej
-// funkcji nie da się wpisać do tabeli, a pominiętą odrzuca zarejestruj.
+// chroniona to obsługa razem ze sprawdzeniem prawa. Tworzą ją tylko kazdy, zalogowany, czlonek i wlasciciel, więc
+// zwykłej funkcji nie da się wpisać do tabeli, a pominiętą odrzuca zarejestruj.
 type chroniona struct {
 	handler http.Handler
 }
@@ -27,9 +27,16 @@ func (a api) adresy() []adres {
 		{"GET /zdrowie", kazdy(a.zdrowie)},
 		{"POST /api/logowanie", kazdy(a.zaloguj)},
 		{"DELETE /api/logowanie", a.zalogowany(a.wyloguj)},
+		{"POST /api/konta", kazdy(a.zalozKonto)}, // wymaga zaproszenia, które sprawdza pakiet konta
+		{"POST /api/dolaczenie", a.zalogowany(a.dolacz)},
 		{"GET /api/tablice", a.zalogowany(a.mojeTablice)},
 		{"POST /api/tablice", a.zalogowany(a.utworzTablice)},
 		{"GET /api/tablice/{id}", a.czlonek(a.pobierzTablice)},
+		{"GET /api/tablice/{id}/zaproszenia", a.wlasciciel(a.zaproszenia)},
+		{"POST /api/tablice/{id}/zaproszenia", a.wlasciciel(a.zapros)},
+		{"DELETE /api/tablice/{id}/zaproszenia/{zaproszenie}", a.wlasciciel(a.cofnijZaproszenie)},
+		{"GET /api/tablice/{id}/czlonkowie", a.wlasciciel(a.czlonkowie)},
+		{"DELETE /api/tablice/{id}/czlonkowie/{konto}", a.wlasciciel(a.usunCzlonka)},
 		{"GET /api/", kazdy(http.NotFound)}, // bez tego nieznane API oddawałoby stronę
 		{"GET /", kazdy(a.strona.ServeHTTP)},
 	}
@@ -95,6 +102,17 @@ func (a api) czlonek(obsluz func(http.ResponseWriter, *http.Request, konta.Przep
 		}
 		if err != nil {
 			bladSerwera(w, "sprawdzanie praw do tablicy", err)
+			return
+		}
+		obsluz(w, r, przepustka)
+	})
+}
+
+// wlasciciel wpuszcza właściciela tablicy {id}. Zwykły członek i tak wie, że ona istnieje, więc dostaje 403, a nie 404.
+func (a api) wlasciciel(obsluz func(http.ResponseWriter, *http.Request, konta.Przepustka)) chroniona {
+	return a.czlonek(func(w http.ResponseWriter, r *http.Request, przepustka konta.Przepustka) {
+		if !przepustka.Wlasciciel() {
+			http.Error(w, "To może zrobić tylko właściciel tablicy", http.StatusForbidden)
 			return
 		}
 		obsluz(w, r, przepustka)

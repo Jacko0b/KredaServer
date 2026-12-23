@@ -3,7 +3,6 @@
 package serwer
 
 import (
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"math"
@@ -20,13 +19,11 @@ const (
 	nazwaCiasteczka = "__Host-kreda"
 	// O końcu sesji decyduje serwer, więc ciasteczko żyje tak długo, jak pozwalają przeglądarki.
 	waznoscCiasteczka = 400 * 24 * time.Hour
-	najwiekszeZadanie = 4 << 10 // bajtów, nick i hasło mieszczą się z dużym zapasem
 )
 
 func (a api) zaloguj(w http.ResponseWriter, r *http.Request) {
 	var dane struct{ Nick, Haslo string }
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, najwiekszeZadanie)).Decode(&dane); err != nil {
-		http.Error(w, "Oczekiwany JSON z polami nick i haslo", http.StatusBadRequest)
+	if !wczytajJSON(w, r, &dane, "nick i haslo") {
 		return
 	}
 	nadawca, _ := netip.ParseAddrPort(r.RemoteAddr) // błędny da pusty adres, a takie próby liczą się razem
@@ -35,7 +32,7 @@ func (a api) zaloguj(w http.ResponseWriter, r *http.Request) {
 	zaDuzo, czekaj := errors.AsType[konta.ZaDuzoProb](err)
 	switch {
 	case err == nil:
-		ustawCiasteczko(w, klucz, int(waznoscCiasteczka.Seconds()))
+		zacznijSesje(w, klucz)
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, konta.ErrZleDane):
 		odnotujNieudane()
@@ -62,6 +59,10 @@ func (a api) wyloguj(w http.ResponseWriter, r *http.Request, osoba konta.Osoba) 
 // odnotujNieudane zostawia ślad, po którym właściciel widzi, że ktoś zgaduje hasła. Celowo bez nicku.
 func odnotujNieudane() {
 	slog.Warn("nieudane logowanie", "zdarzenie", "logowanie_nieudane")
+}
+
+func zacznijSesje(w http.ResponseWriter, klucz string) {
+	ustawCiasteczko(w, klucz, int(waznoscCiasteczka.Seconds()))
 }
 
 // ustawCiasteczko zapisuje klucz na podany czas w sekundach. Ujemny czas usuwa ciasteczko.

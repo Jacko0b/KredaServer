@@ -32,9 +32,21 @@ type Sesja struct {
 
 // DodajKonto zapisuje nową osobę. Nick małymi literami rozstrzyga, czy jest już zajęty.
 func (m *Magazyn) DodajKonto(ctx context.Context, nick, nickMaly string, haslo []byte) error {
-	wynik, err := m.zapis.ExecContext(ctx,
-		"INSERT INTO konta (nick, nick_maly, haslo) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", nick, nickMaly, haslo)
-	return zmieniono(wynik, err, ErrNickZajety)
+	return wTransakcji(ctx, m.zapis, func(tx *sql.Tx) error {
+		_, err := wstawKonto(ctx, tx, nick, nickMaly, haslo)
+		return err
+	})
+}
+
+func wstawKonto(ctx context.Context, tx *sql.Tx, nick, nickMaly string, haslo []byte) (int64, error) {
+	var id int64
+	err := tx.QueryRowContext(ctx,
+		"INSERT INTO konta (nick, nick_maly, haslo) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING id",
+		nick, nickMaly, haslo).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNickZajety
+	}
+	return id, err
 }
 
 // ZnajdzKonto szuka osoby po nicku zapisanym małymi literami.

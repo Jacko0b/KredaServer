@@ -51,6 +51,10 @@ func TestDostepDoWszystkichAdresow(t *testing.T) {
 	wzorce := serwer.Wzorce()
 	for _, wymagany := range []string{
 		"POST /api/logowanie", "DELETE /api/logowanie", "GET /api/tablice", "POST /api/tablice", "GET /api/tablice/{id}",
+		"POST /api/konta", "POST /api/dolaczenie",
+		"GET /api/tablice/{id}/zaproszenia", "POST /api/tablice/{id}/zaproszenia",
+		"DELETE /api/tablice/{id}/zaproszenia/{zaproszenie}",
+		"GET /api/tablice/{id}/czlonkowie", "DELETE /api/tablice/{id}/czlonkowie/{konto}",
 	} {
 		if !slices.Contains(wzorce, wymagany) {
 			t.Errorf("w tabeli brakuje %q", wymagany)

@@ -85,10 +85,7 @@ func (k *Konta) sprawdzHaslo(ctx context.Context, nick, haslo string) (magazyn.K
 }
 
 func (k *Konta) nowaSesja(ctx context.Context, konto magazyn.Konto) (string, error) {
-	losowe := make([]byte, bajtyKlucza)
-	_, _ = rand.Read(losowe) // nigdy nie zwraca błędu
-	klucz := base64.RawURLEncoding.EncodeToString(losowe)
-
+	klucz := nowyKlucz()
 	teraz := time.Now()
 	if err := k.magazyn.UsunStareSesje(ctx, teraz.Add(-waznoscSesji)); err != nil {
 		return "", err
@@ -121,6 +118,13 @@ func (k *Konta) Rozpoznaj(ctx context.Context, klucz string) (Osoba, error) {
 // Wyloguj kończy tę sesję, przez którą osoba przyszła. Pozostałe jej sesje działają dalej.
 func (k *Konta) Wyloguj(ctx context.Context, osoba Osoba) error {
 	return k.magazyn.UsunSesje(ctx, osoba.sesja)
+}
+
+// nowyKlucz losuje klucz sesji albo zaproszenia. W bazie zostaje tylko jego skrót.
+func nowyKlucz() string {
+	losowe := make([]byte, bajtyKlucza)
+	_, _ = rand.Read(losowe) // nigdy nie zwraca błędu
+	return base64.RawURLEncoding.EncodeToString(losowe)
 }
 
 func skrotKlucza(klucz string) []byte {

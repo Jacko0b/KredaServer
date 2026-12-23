@@ -3,6 +3,7 @@ package konta
 
 import (
 	"context"
+	"sync"
 
 	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
 )
@@ -12,6 +13,7 @@ type Konta struct {
 	magazyn *magazyn.Magazyn
 	hasla   hasla
 	hamulec *hamulec
+	obecni  sync.Map // zbiór *obecnosc: osoby, które czekają na wiadomość o usunięciu z tablicy
 }
 
 // Nowe zwraca serwis kont na otwartym magazynie.

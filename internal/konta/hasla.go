@@ -29,9 +29,9 @@ const skrotNikogo = "$2a$12$K9UvehURLFSrxqQ6hvXL3e3UKTvMgFDKOhQTfjr2o6mEHNBvDttO
 var popularneHasla string
 
 var (
-	errKrotkieHaslo   = errors.New("hasło musi mieć co najmniej 10 znaków")
-	errDlugieHaslo    = errors.New("hasło może mieć najwyżej 72 bajty")
-	errPopularneHaslo = errors.New("to hasło jest na liście najpopularniejszych, wybierz inne")
+	errKrotkieHaslo   = BladPola{"haslo", "Hasło musi mieć co najmniej 10 znaków."}
+	errDlugieHaslo    = BladPola{"haslo", "Hasło jest za długie."}
+	errPopularneHaslo = BladPola{"haslo", "To hasło jest zbyt popularne. Wybierz inne."}
 )
 
 // hasla liczy skróty. Kanał ma tyle miejsc, ile skrótów może liczyć się naraz.
