@@ -41,6 +41,10 @@ Przeglądarka wysyła listę zmian jako JSON, najwyżej 64 KB:
 - `dodaj` i `zmien` mają cały element. `zmien` zastępuje poprzedni wygląd i położenie. `usun` ma tylko `id` elementu.
 - Zmiana lub usunięcie elementu, którego na tej tablicy nie ma, oraz dodanie takiego, który już jest, odrzuca całą listę.
 - Każda zapisana lista zwiększa wersję tablicy o 1.
+- Lista może zmienić najwyżej 4096 wpisów elementów w [kawałkach](https://github.com/Jacko0b/KredaEnvironment/blob/rozwoj/docs/dane.md#kawałki-i-różnice).
+  `dodaj` liczy kawałki, w których element będzie, `usun` te, w których był, a `zmien` jedne i drugie. Element
+  w więcej niż 64 kawałkach liczy się jak w jednym, a zmieniany kilka razy liczy się za każdym razem. Większa lista jest
+  odrzucana w całości, więc trzeba ją podzielić.
 
 Autora, kolejność, wersję i obrys elementu ustala serwer. Element dodany później leży wyżej, a zmiana nie rusza
 kolejności ani autora.
