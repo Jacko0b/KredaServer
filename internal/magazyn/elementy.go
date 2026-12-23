@@ -14,6 +14,21 @@ import (
 
 const czasSladow = 7 * 24 * time.Hour
 
+// Bez INDEXED BY SQLite wybiera klucz główny i przegląda wszystkie wpisy tablicy albo całej bazy.
+const (
+	zostawSlady = `
+		UPDATE kawalki INDEXED BY kawalki_elementu SET wersja = ?, odszedl = ?
+		WHERE tablica = ? AND element = ? AND odszedl IS NULL`
+	przesunPoczatekSladow = `
+		UPDATE tablice SET slady_od = max(slady_od, stare.wersja)
+		FROM (
+			SELECT tablica, max(wersja) AS wersja FROM kawalki INDEXED BY kawalki_slady
+			WHERE odszedl < ? GROUP BY tablica
+		) AS stare
+		WHERE tablice.id = stare.tablica`
+	skasujSlady = "DELETE FROM kawalki INDEXED BY kawalki_slady WHERE odszedl < ?"
+)
+
 // Powody odrzucenia listy. Element z innej tablicy jest traktowany tak, jakby go nie było.
 var (
 	ErrBrakElementu    = errors.New("nie ma takiego elementu")
@@ -146,9 +161,7 @@ func (z zapisListy) zmienWiersz(ctx context.Context, gdyNic error, polecenie str
 
 // zabierzZKawalkow zostawia ślad w każdym kawałku, w którym element był.
 func (z zapisListy) zabierzZKawalkow(ctx context.Context, id uuid.UUID) error {
-	_, err := z.tx.ExecContext(ctx, `
-		UPDATE kawalki SET wersja = ?, odszedl = ? WHERE tablica = ? AND element = ? AND odszedl IS NULL`,
-		z.wersja, z.teraz, z.tablica, id)
+	_, err := z.tx.ExecContext(ctx, zostawSlady, z.wersja, z.teraz, z.tablica, id)
 	return err
 }
 
@@ -169,13 +182,9 @@ func (z zapisListy) wstawDoKawalkow(ctx context.Context, e Element) error {
 // usunStareSlady kasuje ślady starsze niż czasSladow i zapamiętuje, od której wersji różnice są nadal pełne.
 func usunStareSlady(ctx context.Context, tx *sql.Tx, teraz time.Time) error {
 	granica := teraz.Add(-czasSladow).Unix()
-	_, err := tx.ExecContext(ctx, `
-		UPDATE tablice SET slady_od = max(slady_od, stare.wersja)
-		FROM (SELECT tablica, max(wersja) AS wersja FROM kawalki WHERE odszedl < ? GROUP BY tablica) AS stare
-		WHERE tablice.id = stare.tablica`, granica)
-	if err != nil {
+	if _, err := tx.ExecContext(ctx, przesunPoczatekSladow, granica); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "DELETE FROM kawalki WHERE odszedl < ?", granica)
+	_, err := tx.ExecContext(ctx, skasujSlady, granica)
 	return err
 }

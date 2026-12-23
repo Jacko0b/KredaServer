@@ -20,6 +20,8 @@ type Odczyt struct {
 }
 
 // CzytajKawalek zwraca różnice od podanej wersji. Zero oznacza prośbę o cały kawałek.
+// Element, który ładuje się zawsze, jest w odczycie każdego kawałka, więc kto wysyła komuś kilka kawałków naraz,
+// powinien pominąć powtórki.
 func (m *Magazyn) CzytajKawalek(ctx context.Context, tablica uuid.UUID, k Kawalek, od int64) (Odczyt, error) {
 	// Transakcja sprawia, że wersja i elementy pochodzą z tej samej chwili.
 	tx, err := m.odczyt.BeginTx(ctx, nil)
