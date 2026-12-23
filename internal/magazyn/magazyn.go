@@ -15,8 +15,9 @@ import (
 // Magazyn ma dwa połączenia z tym samym plikiem. SQLite przyjmuje jeden zapis naraz, więc zapisy czekają
 // w kolejce do swojego połączenia, a w trybie WAL nie wstrzymują odczytów.
 type Magazyn struct {
-	zapis  *sql.DB
-	odczyt *sql.DB
+	zapis      *sql.DB
+	odczyt     *sql.DB
+	zapisujacy *zapisujacy
 }
 
 // Otworz tworzy brakujący folder danych, otwiera w nim kreda.db i wykonuje brakujące migracje.
@@ -43,7 +44,7 @@ func Otworz(ctx context.Context, folder string) (*Magazyn, error) {
 	if err != nil {
 		return nil, errors.Join(err, zapis.Close())
 	}
-	return &Magazyn{zapis: zapis, odczyt: odczyt}, nil
+	return &Magazyn{zapis: zapis, odczyt: odczyt, zapisujacy: nowyZapisujacy(zapis)}, nil
 }
 
 // polacz przygotowuje jedno połączenie. Ustawienia są w adresie, więc dostaje je też połączenie otwarte ponownie.
@@ -61,8 +62,10 @@ func polacz(plik string, ustawienia url.Values) (*sql.DB, error) {
 	return baza, nil
 }
 
-// Zamknij kończy pracę z bazą. Zapis zamyka się ostatni, bo wtedy SQLite przenosi dziennik WAL do kreda.db.
+// Zamknij czeka na trwające zapisy i kończy pracę z bazą. Połączenie do zapisu zamyka się ostatnie, bo wtedy SQLite
+// przenosi dziennik WAL do kreda.db.
 func (m *Magazyn) Zamknij() error {
+	m.zapisujacy.zamknij()
 	return errors.Join(m.odczyt.Close(), m.zapis.Close())
 }
 
