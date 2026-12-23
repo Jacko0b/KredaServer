@@ -1,3 +1,5 @@
+// Połączenie z Postgresem i migracje, które serwer wykonuje przy każdym starcie.
+
 package serwer
 
 import (
