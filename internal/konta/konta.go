@@ -1,10 +1,8 @@
-// Package konta zarządza tablicami i dostępem do nich. Na razie tworzy tablice i sprawdza, czy istnieją:
-// kont i praw jeszcze nie ma.
+// Package konta decyduje, kto może wejść i co może zrobić: konta, sesje, tablice i przepustki na nie.
 package konta
 
 import (
 	"context"
-	"uuid"
 
 	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
 )
@@ -12,22 +10,13 @@ import (
 // Konta korzysta z magazynu, do którego serwer HTTP nie ma dostępu.
 type Konta struct {
 	magazyn *magazyn.Magazyn
+	hasla   hasla
+	hamulec *hamulec
 }
 
 // Nowe zwraca serwis kont na otwartym magazynie.
 func Nowe(m *magazyn.Magazyn) *Konta {
-	return &Konta{magazyn: m}
-}
-
-// UtworzTablice zapisuje nową tablicę i zwraca jej identyfikator.
-func (k *Konta) UtworzTablice(ctx context.Context) (uuid.UUID, error) {
-	id := uuid.NewV4()
-	return id, k.magazyn.DodajTablice(ctx, id)
-}
-
-// TablicaIstnieje mówi, czy jest tablica o tym identyfikatorze.
-func (k *Konta) TablicaIstnieje(ctx context.Context, id uuid.UUID) (bool, error) {
-	return k.magazyn.TablicaIstnieje(ctx, id)
+	return &Konta{magazyn: m, hasla: noweHasla(), hamulec: nowyHamulec()}
 }
 
 // SprawdzBaze zwraca błąd, gdy dane są niedostępne.

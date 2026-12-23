@@ -4,6 +4,7 @@ package magazyn
 
 import (
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -31,19 +32,34 @@ func otworz(t *testing.T, folder string) *Magazyn {
 	return m
 }
 
-func dodaj(t *testing.T, m *Magazyn) uuid.UUID {
+// DodajTablice zakłada tablicę razem z kontem właściciela. Wielka litera, bo używa jej też pakiet magazyn_test.
+func DodajTablice(t *testing.T, m *Magazyn) uuid.UUID {
 	t.Helper()
 	id := uuid.NewV4()
-	if err := m.DodajTablice(t.Context(), id); err != nil {
+	if err := m.DodajTablice(t.Context(), id, dodajKonto(t, m).ID); err != nil {
 		t.Error(err)
 	}
 	return id
 }
 
+func dodajKonto(t *testing.T, m *Magazyn) Konto {
+	t.Helper()
+	nick := uuid.NewV4().String()
+	if err := m.DodajKonto(t.Context(), nick, nick, []byte("skrót")); err != nil {
+		t.Error(err)
+	}
+	konto, err := m.ZnajdzKonto(t.Context(), nick)
+	if err != nil {
+		t.Error(err)
+	}
+	return konto
+}
+
 func sprawdzTablice(t *testing.T, m *Magazyn, id uuid.UUID, chce bool) {
 	t.Helper()
-	jest, err := m.TablicaIstnieje(t.Context(), id)
-	if err != nil {
+	_, err := m.NazwaTablicy(t.Context(), id)
+	jest := err == nil
+	if !jest && !errors.Is(err, ErrBrak) {
 		t.Error(err)
 	} else if jest != chce {
 		t.Errorf("tablica %s: istnieje=%t, a miało być %t", id, jest, chce)
@@ -97,7 +113,7 @@ func TestRownoczesnyPierwszyStart(t *testing.T) {
 					t.Error(err)
 					return
 				}
-				sprawdzTablice(t, m, dodaj(t, m), true)
+				sprawdzTablice(t, m, DodajTablice(t, m), true)
 				if err := m.Zamknij(); err != nil {
 					t.Error(err)
 				}
@@ -113,7 +129,7 @@ func TestDaneZostajaPoPonownymOtwarciu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := dodaj(t, pierwszy)
+	id := DodajTablice(t, pierwszy)
 	if err := pierwszy.Zamknij(); err != nil {
 		t.Fatal(err)
 	}
@@ -149,14 +165,14 @@ func TestRownoczesneZapisyIOdczyty(t *testing.T) {
 	folder := nowyFolder(t)
 	// Drugi magazyn działa jak druga kopia serwera na tym samym folderze.
 	magazyny := []*Magazyn{otworz(t, folder), otworz(t, folder)}
-	wspolna := dodaj(t, magazyny[0])
+	wspolna := DodajTablice(t, magazyny[0])
 
 	var grupa sync.WaitGroup
 	for i := range 20 {
 		m := magazyny[i%len(magazyny)]
 		grupa.Go(func() {
 			for range 20 {
-				sprawdzTablice(t, m, dodaj(t, m), true)
+				sprawdzTablice(t, m, DodajTablice(t, m), true)
 			}
 		})
 		grupa.Go(func() {

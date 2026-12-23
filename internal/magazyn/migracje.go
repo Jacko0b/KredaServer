@@ -19,21 +19,17 @@ func migruj(ctx context.Context, baza *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	tx, err := baza.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }() // po udanym Commit nic nie robi
-
-	if _, err := tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS migracje (plik TEXT PRIMARY KEY) STRICT"); err != nil {
-		return err
-	}
-	for _, plik := range pliki {
-		if err := wykonajRaz(ctx, tx, plik); err != nil {
-			return fmt.Errorf("%s: %w", plik, err)
+	return wTransakcji(ctx, baza, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS migracje (plik TEXT PRIMARY KEY) STRICT"); err != nil {
+			return err
 		}
-	}
-	return tx.Commit()
+		for _, plik := range pliki {
+			if err := wykonajRaz(ctx, tx, plik); err != nil {
+				return fmt.Errorf("%s: %w", plik, err)
+			}
+		}
+		return nil
+	})
 }
 
 func wykonajRaz(ctx context.Context, tx *sql.Tx, plik string) error {

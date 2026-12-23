@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 	"uuid"
 
 	"github.com/KredaWhiteboard/KredaServer/internal/konta"
@@ -20,9 +21,15 @@ import (
 
 const wlasnyAdres = "http://kreda.test"
 
-func otworz(t *testing.T) (*magazyn.Magazyn, http.Handler) {
+// nowyFolder podaje ścieżkę, pod którą nic jeszcze nie ma, więc folder zakłada magazyn.
+func nowyFolder(t *testing.T) string {
 	t.Helper()
-	dane, err := magazyn.Otworz(t.Context(), filepath.Join(t.TempDir(), "dane"))
+	return filepath.Join(t.TempDir(), "dane")
+}
+
+func otworz(t *testing.T, folder string) (*magazyn.Magazyn, http.Handler) {
+	t.Helper()
+	dane, err := magazyn.Otworz(t.Context(), folder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,18 +46,34 @@ func otworz(t *testing.T) (*magazyn.Magazyn, http.Handler) {
 	return dane, h
 }
 
-func zapytaj(t *testing.T, h http.Handler, metoda, sciezka, zrodlo string) *httptest.ResponseRecorder {
+func zadanie(t *testing.T, h http.Handler, metoda, sciezka, tresc string, ciasteczko *http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
-	r := httptest.NewRequestWithContext(t.Context(), metoda, sciezka, nil)
-	r.Header.Set("Origin", zrodlo)
+	r := httptest.NewRequestWithContext(t.Context(), metoda, sciezka, strings.NewReader(tresc))
+	r.Header.Set("Origin", wlasnyAdres)
+	r.Header.Set("Content-Type", "application/json")
+	if ciasteczko != nil {
+		r.AddCookie(ciasteczko)
+	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	return w
 }
 
-func utworz(t *testing.T, h http.Handler) string {
+func zaloguj(t *testing.T, h http.Handler, nick, haslo string) *http.Cookie {
 	t.Helper()
-	w := zapytaj(t, h, "POST", "/api/tablice", wlasnyAdres)
+	w := zadanie(t, h, "POST", "/api/logowanie", `{"nick":"`+nick+`","haslo":"`+haslo+`"}`, nil)
+	for _, c := range w.Result().Cookies() {
+		if c.Name == "__Host-kreda" {
+			return c
+		}
+	}
+	t.Fatalf("logowanie %s: status %d, brak ciasteczka", nick, w.Code)
+	return nil
+}
+
+func utworz(t *testing.T, h http.Handler, ciasteczko *http.Cookie) string {
+	t.Helper()
+	w := zadanie(t, h, "POST", "/api/tablice", "", ciasteczko)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", w.Code, w.Body)
 	}
@@ -62,8 +85,14 @@ func utworz(t *testing.T, h http.Handler) string {
 }
 
 func TestTablice(t *testing.T) {
-	_, h := otworz(t)
-	id := utworz(t, h)
+	t.Parallel()
+	dane, h := otworz(t, nowyFolder(t))
+	const haslo = "Czerwona-kreda-4826"
+	if err := konta.Nowe(dane).ZalozKonto(t.Context(), "ola", haslo); err != nil {
+		t.Fatal(err)
+	}
+	ola := zaloguj(t, h, "ola", haslo)
+	id := utworz(t, h, ola)
 
 	for sciezka, chce := range map[string]int{
 		id:                                  http.StatusOK,
@@ -76,25 +105,29 @@ func TestTablice(t *testing.T) {
 		"urn:uuid:" + id:                    http.StatusBadRequest,
 		strings.Replace(id, id[:1], "g", 1): http.StatusBadRequest,
 	} {
-		if w := zapytaj(t, h, "GET", "/api/tablice/"+sciezka, wlasnyAdres); w.Code != chce {
+		if w := zadanie(t, h, "GET", "/api/tablice/"+sciezka, "", ola); w.Code != chce {
 			t.Errorf("%s: status %d, a miał być %d", sciezka, w.Code, chce)
 		}
 	}
 }
 
 func TestObcaStronaNieTworzyTablicy(t *testing.T) {
-	_, h := otworz(t)
-	if w := zapytaj(t, h, "POST", "/api/tablice", "http://obcy.test"); w.Code != http.StatusForbidden {
+	_, h := otworz(t, nowyFolder(t))
+	r := httptest.NewRequestWithContext(t.Context(), "POST", "/api/tablice", nil)
+	r.Header.Set("Origin", "http://obcy.test")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusForbidden {
 		t.Errorf("status %d, a miał być 403", w.Code)
 	}
 }
 
 func TestStronaNieZaslaniaAPI(t *testing.T) {
-	_, h := otworz(t)
-	if w := zapytaj(t, h, "GET", "/whiteboards/abc", wlasnyAdres); w.Code != http.StatusOK || w.Body.String() != "strona" {
+	_, h := otworz(t, nowyFolder(t))
+	if w := zadanie(t, h, "GET", "/tablica/abc", "", nil); w.Code != http.StatusOK || w.Body.String() != "strona" {
 		t.Errorf("trasa strony: status %d, treść %q", w.Code, w.Body)
 	}
-	if w := zapytaj(t, h, "GET", "/api/nie-ma", wlasnyAdres); w.Code != http.StatusNotFound {
+	if w := zadanie(t, h, "GET", "/api/nie-ma", "", nil); w.Code != http.StatusNotFound {
 		t.Errorf("nieznane API: status %d", w.Code)
 	}
 }
@@ -113,14 +146,54 @@ func TestWlasneAdresy(t *testing.T) {
 }
 
 func TestZdrowieBezBazy(t *testing.T) {
-	dane, h := otworz(t)
-	if w := zapytaj(t, h, "GET", "/zdrowie", wlasnyAdres); w.Code != http.StatusOK {
+	dane, h := otworz(t, nowyFolder(t))
+	if w := zadanie(t, h, "GET", "/zdrowie", "", nil); w.Code != http.StatusOK {
 		t.Errorf("z bazą: status %d", w.Code)
 	}
 	if err := dane.Zamknij(); err != nil {
 		t.Fatal(err)
 	}
-	if w := zapytaj(t, h, "GET", "/zdrowie", wlasnyAdres); w.Code != http.StatusServiceUnavailable {
+	if w := zadanie(t, h, "GET", "/zdrowie", "", nil); w.Code != http.StatusServiceUnavailable {
 		t.Errorf("bez bazy: status %d", w.Code)
+	}
+}
+
+func TestListaTablicOdNajnowszej(t *testing.T) {
+	t.Parallel()
+	dane, h := otworz(t, nowyFolder(t))
+	const haslo = "Czerwona-kreda-4826"
+	if err := konta.Nowe(dane).ZalozKonto(t.Context(), "Ola", haslo); err != nil {
+		t.Fatal(err)
+	}
+	ola := zaloguj(t, h, "ola", haslo)
+	starsza, nowsza := utworz(t, h, ola), utworz(t, h, ola)
+
+	var lista struct {
+		Nick    string
+		Tablice []struct {
+			ID, Nazwa, Rola string
+			Utworzono       time.Time
+		}
+	}
+	w := zadanie(t, h, "GET", "/api/tablice", "", ola)
+	if err := json.Unmarshal(w.Body.Bytes(), &lista); err != nil {
+		t.Fatalf("%v: %s", err, w.Body)
+	}
+	if lista.Nick != "Ola" || len(lista.Tablice) != 2 || lista.Tablice[0].ID != nowsza || lista.Tablice[1].ID != starsza {
+		t.Errorf("lista %+v, a miały być tablice %s i %s osoby Ola", lista, nowsza, starsza)
+	}
+}
+
+func TestLogowanieOdrzucaBledneZadanie(t *testing.T) {
+	_, h := otworz(t, nowyFolder(t))
+	for nazwa, tresc := range map[string]string{
+		"puste":      "",
+		"nie JSON":   "nick=ola",
+		"zły typ":    `{"nick":1}`,
+		"za wielkie": `{"nick":"` + strings.Repeat("a", 5000) + `"}`,
+	} {
+		if w := zadanie(t, h, "POST", "/api/logowanie", tresc, nil); w.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, a miał być 400", nazwa, w.Code)
+		}
 	}
 }

@@ -43,7 +43,7 @@ func TestWyborPliku(t *testing.T) {
 	}{
 		{"/", http.StatusOK, "no-cache"},
 		{"/index.html", http.StatusOK, "no-cache"},
-		{"/whiteboards/abc", http.StatusOK, "no-cache"},
+		{"/tablica/abc", http.StatusOK, "no-cache"},
 		{"/wersja.2/abc", http.StatusOK, "no-cache"},
 		{"/assets/", http.StatusOK, "no-cache"},
 		{"/assets/abc", http.StatusOK, "no-cache"},
