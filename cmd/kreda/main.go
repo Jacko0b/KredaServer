@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/KredaWhiteboard/KredaServer/internal/konta"
+	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
 	"github.com/KredaWhiteboard/KredaServer/internal/serwer"
 )
 
@@ -32,7 +34,7 @@ func uruchom() error {
 	if err != nil {
 		return err
 	}
-	adresBazy, err := wymagana("DATABASE_URL")
+	folderDanych, err := wymagana("KREDA_DANE")
 	if err != nil {
 		return err
 	}
@@ -44,15 +46,19 @@ func uruchom() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 
-	// Puli celowo nie zamykamy: Close czeka na zajęte połączenia, a one znikną razem z procesem.
-	baza, err := serwer.OtworzBaze(ctx, adresBazy)
+	dane, err := magazyn.Otworz(ctx, folderDanych)
 	if err != nil {
 		return err
 	}
+	defer func() {
+		if err := dane.Zamknij(); err != nil {
+			slog.Error("zamykanie bazy", "blad", err)
+		}
+	}()
 
 	srv := &http.Server{
 		Addr:              net.JoinHostPort("", port),
-		Handler:           serwer.Nowy(baza, strings.Split(zrodla, ",")),
+		Handler:           serwer.Nowy(konta.Nowe(dane), strings.Split(zrodla, ",")),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	bladNasluchu := make(chan error, 1)
