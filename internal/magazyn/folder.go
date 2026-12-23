@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"syscall"
 )
 
@@ -15,7 +16,7 @@ func zajmijFolder(sciezka string) (*os.File, error) {
 	if err := os.MkdirAll(sciezka, 0o700); err != nil {
 		return nil, err
 	}
-	folder, err := os.Open(sciezka) // #nosec G304 -- ścieżkę podaje ten, kto uruchamia serwer
+	folder, err := os.Open(filepath.Clean(sciezka))
 	if err != nil {
 		return nil, err
 	}
