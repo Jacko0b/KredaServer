@@ -1,0 +1,108 @@
+// Kreska: punkt początkowy i lista przesunięć, przy każdym opcjonalny nacisk pena.
+
+package protokol
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+)
+
+// Współrzędne i grubość są w dziesiątych częściach jednostki.
+const (
+	maksWspolrzedna = 1_000_000_000 // w każdą stronę od środka tablicy
+	maksPrzesuniec  = 5000
+	maksNacisk      = 1000
+	maksGrubosc     = 1000
+	maksKrycie      = 100
+)
+
+var wzorKoloru = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+// Wskaźniki odróżniają brak liczby od zera, które jest poprawną współrzędną.
+type kreska struct {
+	X            *int64     `json:"x"`
+	Y            *int64     `json:"y"`
+	Przesuniecia [][]*int64 `json:"przesuniecia"` // każde to [dx, dy] albo [dx, dy, nacisk]
+	Kolor        string     `json:"kolor"`
+	Grubosc      int64      `json:"grubosc"`
+	Krycie       int64      `json:"krycie"`
+}
+
+// czytajKreske zwraca wygląd złożony na nowo z odczytanych pól, więc nieznane pola nie trafiają do bazy.
+func czytajKreske(dane []byte) (Obrys, json.RawMessage, error) {
+	var k kreska
+	if err := dekoduj(dane, &k); err != nil {
+		return Obrys{}, nil, err
+	}
+	if err := k.sprawdzStyl(); err != nil {
+		return Obrys{}, nil, err
+	}
+	obrys, err := k.obrys()
+	if err != nil {
+		return Obrys{}, nil, err
+	}
+	wyglad, err := json.Marshal(k)
+	return obrys, wyglad, err
+}
+
+func (k kreska) sprawdzStyl() error {
+	if !wzorKoloru.MatchString(k.Kolor) {
+		return errors.New("kolor musi mieć postać #rrggbb")
+	}
+	if err := wZakresie("grubość", k.Grubosc, 1, maksGrubosc); err != nil {
+		return err
+	}
+	return wZakresie("krycie", k.Krycie, 1, maksKrycie)
+}
+
+// obrys przechodzi po wszystkich punktach i przy okazji je sprawdza.
+func (k kreska) obrys() (Obrys, error) {
+	if k.X == nil || k.Y == nil {
+		return Obrys{}, errors.New("brakuje x albo y")
+	}
+	if k.Przesuniecia == nil {
+		return Obrys{}, errors.New("brakuje listy przesunięć")
+	}
+	if len(k.Przesuniecia) > maksPrzesuniec {
+		return Obrys{}, fmt.Errorf("kreska ma %d przesunięć, a może mieć najwyżej %d", len(k.Przesuniecia), maksPrzesuniec)
+	}
+	x, y := *k.X, *k.Y
+	if err := sprawdzPunkt(x, y); err != nil {
+		return Obrys{}, err
+	}
+	o := Obrys{X0: x, Y0: y, X1: x, Y1: y}
+	for i, p := range k.Przesuniecia {
+		if (len(p) != 2 && len(p) != 3) || slices.Contains(p, nil) {
+			return Obrys{}, fmt.Errorf("przesunięcie %d musi mieć postać [dx, dy] albo [dx, dy, nacisk]", i+1)
+		}
+		if len(p) == 3 {
+			if err := wZakresie("nacisk", *p[2], 0, maksNacisk); err != nil {
+				return Obrys{}, fmt.Errorf("przesunięcie %d: %w", i+1, err)
+			}
+		}
+		x, y = x+*p[0], y+*p[1]
+		if err := sprawdzPunkt(x, y); err != nil {
+			return Obrys{}, fmt.Errorf("przesunięcie %d: %w", i+1, err)
+		}
+		o = Obrys{X0: min(o.X0, x), Y0: min(o.Y0, y), X1: max(o.X1, x), Y1: max(o.Y1, y)}
+	}
+	polowa := (k.Grubosc + 1) / 2 // linia wystaje poza swoje punkty o połowę grubości
+	return Obrys{X0: o.X0 - polowa, Y0: o.Y0 - polowa, X1: o.X1 + polowa, Y1: o.Y1 + polowa}, nil
+}
+
+func sprawdzPunkt(x, y int64) error {
+	if err := wZakresie("x", x, -maksWspolrzedna, maksWspolrzedna); err != nil {
+		return err
+	}
+	return wZakresie("y", y, -maksWspolrzedna, maksWspolrzedna)
+}
+
+func wZakresie(nazwa string, wartosc, od, do int64) error {
+	if wartosc < od || wartosc > do {
+		return fmt.Errorf("%s musi być od %d do %d", nazwa, od, do)
+	}
+	return nil
+}
