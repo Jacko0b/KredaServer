@@ -23,10 +23,32 @@ import (
 const czasNaZamkniecie = 3 * time.Second
 
 func main() {
+	if len(os.Args) > 1 {
+		if err := wykonajKomende(); err != nil {
+			fmt.Fprintln(os.Stderr, "kreda:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	// Dziennik serwera: jedna linia JSON na zdarzenie.
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	if err := uruchom(); err != nil {
 		slog.Error("serwer zakończył się błędem", "blad", err)
 		os.Exit(1)
 	}
+}
+
+func wykonajKomende() error {
+	folderDanych, err := wymagana("KREDA_DANE")
+	if err != nil {
+		return err
+	}
+	wynik, err := komenda(context.Background(), folderDanych, os.Args[1:], os.Stdin)
+	if err != nil {
+		return err
+	}
+	fmt.Println(wynik)
+	return nil
 }
 
 func uruchom() error {

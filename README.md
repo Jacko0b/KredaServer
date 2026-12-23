@@ -15,6 +15,12 @@ export KREDA_STRONA=../KredaClient/dist
 go run ./cmd/kreda      # http://localhost:5000
 ```
 
+Pierwsze konto zakłada osobna komenda, a zapomniane hasło zmienia `haslo` zamiast `konto`. Serwer może w tym czasie działać:
+
+```bash
+read -rs HASLO && echo "$HASLO" | go run ./cmd/kreda konto ola   # hasło wpisz i zatwierdź Enterem, nie będzie go widać
+```
+
 Do pracy z `npm run dev` dodaj `export KREDA_ADRESY=http://localhost:8080`.
 Znaczenie zmiennych opisuje [UMOWA.md](https://github.com/Jacko0b/KredaE2E/blob/rozwoj/UMOWA.md).
 

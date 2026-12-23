@@ -4,6 +4,7 @@ package magazyn
 
 import (
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -34,16 +35,30 @@ func otworz(t *testing.T, folder string) *Magazyn {
 func dodaj(t *testing.T, m *Magazyn) uuid.UUID {
 	t.Helper()
 	id := uuid.NewV4()
-	if err := m.DodajTablice(t.Context(), id); err != nil {
+	if err := m.DodajTablice(t.Context(), id, dodajKonto(t, m).ID); err != nil {
 		t.Error(err)
 	}
 	return id
 }
 
+func dodajKonto(t *testing.T, m *Magazyn) Konto {
+	t.Helper()
+	nick := uuid.NewV4().String()
+	if err := m.DodajKonto(t.Context(), nick, nick, []byte("skrót")); err != nil {
+		t.Error(err)
+	}
+	konto, err := m.ZnajdzKonto(t.Context(), nick)
+	if err != nil {
+		t.Error(err)
+	}
+	return konto
+}
+
 func sprawdzTablice(t *testing.T, m *Magazyn, id uuid.UUID, chce bool) {
 	t.Helper()
-	jest, err := m.TablicaIstnieje(t.Context(), id)
-	if err != nil {
+	_, err := m.NazwaTablicy(t.Context(), id)
+	jest := err == nil
+	if !jest && !errors.Is(err, ErrBrak) {
 		t.Error(err)
 	} else if jest != chce {
 		t.Errorf("tablica %s: istnieje=%t, a miało być %t", id, jest, chce)

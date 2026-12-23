@@ -7,8 +7,6 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -58,14 +56,12 @@ func zaloguj(t *testing.T, h http.Handler, nick, haslo string) *http.Cookie {
 }
 
 func TestDostepDoWszystkichAdresow(t *testing.T) {
+	t.Parallel()
 	folder := filepath.Join(t.TempDir(), "dane")
 	const haslo = "Zielona-tablica-7319"
 	for _, nick := range []string{"wlasciciel", "obcy"} {
-		komenda := exec.CommandContext(t.Context(), "go", "run", ".", "konto", nick)
-		komenda.Env = append(os.Environ(), "KREDA_DANE="+folder, "PORT=", "KREDA_STRONA=")
-		komenda.Stdin = strings.NewReader(haslo + "\n")
-		if wynik, err := komenda.CombinedOutput(); err != nil {
-			t.Fatalf("kreda konto %s: %v\n%s", nick, err, wynik)
+		if _, err := komenda(t.Context(), folder, []string{"konto", nick}, strings.NewReader(haslo+"\n")); err != nil {
+			t.Fatalf("kreda konto %s: %v", nick, err)
 		}
 	}
 	dane, err := magazyn.Otworz(t.Context(), folder)
@@ -119,7 +115,7 @@ func TestDostepDoWszystkichAdresow(t *testing.T) {
 		}
 
 		anonim := zadanie(t, h, metoda, adres(id), "", nil)
-		if anonim.Code != http.StatusUnauthorized && !(wzorzec == nieznaneAPI && anonim.Code == http.StatusNotFound) {
+		if anonim.Code != http.StatusUnauthorized && (wzorzec != nieznaneAPI || anonim.Code != http.StatusNotFound) {
 			t.Errorf("%s bez sesji: status %d, a miał być 401", wzorzec, anonim.Code)
 		}
 
