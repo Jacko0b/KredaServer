@@ -1,3 +1,5 @@
+// Testy API i migracji na prawdziwym Postgresie. Każdy test ma własny schemat, więc mogą działać obok siebie.
+
 package serwer
 
 import (

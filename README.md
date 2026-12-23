@@ -1,7 +1,7 @@
 # KredaServer
 
 Serwer Kredy, tablicy do wspólnego rysowania. Go, biblioteka standardowa i Postgres.
-Rozmowę z klientem opisuje [PROTOKOL.md](PROTOKOL.md).
+Rozmowę z klientem opisuje [PROTOKOL.md](PROTOKOL.md), a budowę serwera [serwer.md](https://github.com/Jacko0b/KredaEnvironment/blob/rozwoj/docs/serwer.md).
 
 ## Uruchomienie
 
