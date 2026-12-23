@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 )
 
 // Współrzędne i grubość są w dziesiątych częściach jednostki.
@@ -20,13 +21,14 @@ const (
 
 var wzorKoloru = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
+// Wskaźniki odróżniają brak liczby od zera, które jest poprawną współrzędną.
 type kreska struct {
-	X            int64     `json:"x"`
-	Y            int64     `json:"y"`
-	Przesuniecia [][]int64 `json:"przesuniecia"` // każde to [dx, dy] albo [dx, dy, nacisk]
-	Kolor        string    `json:"kolor"`
-	Grubosc      int64     `json:"grubosc"`
-	Krycie       int64     `json:"krycie"`
+	X            *int64     `json:"x"`
+	Y            *int64     `json:"y"`
+	Przesuniecia [][]*int64 `json:"przesuniecia"` // każde to [dx, dy] albo [dx, dy, nacisk]
+	Kolor        string     `json:"kolor"`
+	Grubosc      int64      `json:"grubosc"`
+	Krycie       int64      `json:"krycie"`
 }
 
 // czytajKreske zwraca wygląd złożony na nowo z odczytanych pól, więc nieznane pola nie trafiają do bazy.
@@ -58,27 +60,30 @@ func (k kreska) sprawdzStyl() error {
 
 // obrys przechodzi po wszystkich punktach i przy okazji je sprawdza.
 func (k kreska) obrys() (Obrys, error) {
+	if k.X == nil || k.Y == nil {
+		return Obrys{}, errors.New("brakuje x albo y")
+	}
 	if k.Przesuniecia == nil {
 		return Obrys{}, errors.New("brakuje listy przesunięć")
 	}
 	if len(k.Przesuniecia) > maksPrzesuniec {
 		return Obrys{}, fmt.Errorf("kreska ma %d przesunięć, a może mieć najwyżej %d", len(k.Przesuniecia), maksPrzesuniec)
 	}
-	x, y := k.X, k.Y
+	x, y := *k.X, *k.Y
 	if err := sprawdzPunkt(x, y); err != nil {
 		return Obrys{}, err
 	}
 	o := Obrys{X0: x, Y0: y, X1: x, Y1: y}
 	for i, p := range k.Przesuniecia {
-		if len(p) != 2 && len(p) != 3 {
+		if (len(p) != 2 && len(p) != 3) || slices.Contains(p, nil) {
 			return Obrys{}, fmt.Errorf("przesunięcie %d musi mieć postać [dx, dy] albo [dx, dy, nacisk]", i+1)
 		}
 		if len(p) == 3 {
-			if err := wZakresie("nacisk", p[2], 0, maksNacisk); err != nil {
+			if err := wZakresie("nacisk", *p[2], 0, maksNacisk); err != nil {
 				return Obrys{}, fmt.Errorf("przesunięcie %d: %w", i+1, err)
 			}
 		}
-		x, y = x+p[0], y+p[1]
+		x, y = x+*p[0], y+*p[1]
 		if err := sprawdzPunkt(x, y); err != nil {
 			return Obrys{}, fmt.Errorf("przesunięcie %d: %w", i+1, err)
 		}

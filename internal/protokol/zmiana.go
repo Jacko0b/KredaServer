@@ -106,6 +106,9 @@ func dekoduj(dane []byte, cel any) error {
 		return nil
 	}
 	if zlyTyp, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
+		if zlyTyp.Field == "" {
+			return errors.New("to nie jest obiekt JSON")
+		}
 		return fmt.Errorf("pole %q ma zły typ albo nie jest liczbą całkowitą", zlyTyp.Field)
 	}
 	return errors.New("to nie jest poprawny JSON")

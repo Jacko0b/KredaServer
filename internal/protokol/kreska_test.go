@@ -44,6 +44,10 @@ func TestGraniceKreski(t *testing.T) {
 		"za krawędź":           {kreskaJSON(maksWspolrzedna-1, "[1,0],[1,0]"), false},
 		"przepełnienie liczby": {kreskaJSON(maksWspolrzedna, "[9223372036854775807,0]"), false},
 		"bez przesunięć":       {[]byte(`{"x":0,"y":0,"kolor":"#f76c00","grubosc":5,"krycie":100}`), false},
+		"bez x":                {[]byte(`{"y":0,"przesuniecia":[],"kolor":"#f76c00","grubosc":5,"krycie":100}`), false},
+		"y równe null":         {[]byte(`{"x":0,"y":null,"przesuniecia":[],"kolor":"#f76c00","grubosc":5,"krycie":100}`), false},
+		"null w przesunięciu":  {kreskaJSON(0, "[1,null]"), false},
+		"null zamiast nacisku": {kreskaJSON(0, "[1,1,null]"), false},
 	} {
 		if _, _, err := czytajKreske(p.dane); (err == nil) != p.dobrze {
 			t.Errorf("%s: błąd %v", nazwa, err)

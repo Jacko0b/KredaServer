@@ -89,6 +89,23 @@ func TestOdrzuconaListaZmian(t *testing.T) {
 	t.Run("lista bez identyfikatora", func(t *testing.T) { odrzucona(t, []byte(`{"zmiany":[`+dodanie+`]}`)) })
 }
 
+func TestBladMowiCoMaZlyTyp(t *testing.T) {
+	const nieObiekt = "to nie jest obiekt JSON"
+	for nazwa, p := range map[string]struct {
+		dane []byte
+		chce string
+	}{
+		"wiadomość": {[]byte("5"), nieObiekt},
+		"zmiana":    {lista("5"), nieObiekt},
+		"element":   {lista(`{"operacja":"dodaj","element":5}`), nieObiekt},
+		"pole":      {lista(zle(t, `"grubosc":40`, `"grubosc":"40"`)), `pole "grubosc"`},
+	} {
+		if _, err := protokol.CzytajZmiane(p.dane); err == nil || !strings.Contains(err.Error(), p.chce) {
+			t.Errorf("%s: błąd %v, a miał zawierać %q", nazwa, err, p.chce)
+		}
+	}
+}
+
 // Czytelny błąd to własne zdanie serwera, a nie przepisany komunikat dekodera JSON.
 func odrzucona(t *testing.T, dane []byte) {
 	t.Helper()

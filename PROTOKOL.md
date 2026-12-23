@@ -58,5 +58,5 @@ Wszystkie liczby są całkowite, a współrzędne i grubość podaje się w dzie
 | `grubosc` | największa grubość linii: nacisk może ją tylko zmniejszyć | 1–1000 |
 | `krycie` | w procentach, 100 oznacza kreskę nieprzezroczystą | 1–100 |
 
-Nieznane pola serwer pomija. Nieznany rodzaj, nieznana operacja i wartość spoza zakresu odrzucają całą listę,
-a błąd po polsku mówi, która zmiana i co jest w niej nie tak.
+Brak współrzędnej jest błędem i nie oznacza zera. Nieznane pola serwer pomija. Nieznany rodzaj, nieznana operacja
+i wartość spoza zakresu odrzucają całą listę, a błąd po polsku mówi, która zmiana i co jest w niej nie tak.
