@@ -1,14 +1,66 @@
+# Reguły golangci-lint dla serwera. Depguard pilnuje granic serwisów z internal/: kto kogo może wołać.
 version: "2"
 linters:
   default: standard
   enable:
     - bodyclose
+    - depguard
     - errorlint
     - gosec
     - noctx
     - revive
     - unconvert
     - unparam
+  settings:
+    depguard:
+      # Serwis woła tylko to, co ma w "allow", a pakiet bez własnej reguły nie woła żadnego serwisu.
+      # Tryb lax przepuszcza biblioteki, a przy serwisach wygrywa dokładniejszy wpis, czyli "allow".
+      # Znak $ kończy nazwę, więc zgoda na pakiet nie obejmuje jego podpakietów.
+      rules:
+        serwer:
+          files: ["**/internal/serwer/**"]
+          list-mode: lax
+          deny: &serwisy
+            - pkg: github.com/KredaWhiteboard/KredaServer/internal
+              desc: "tego wywołania nie ma na liście dozwolonych w .golangci.yml"
+          allow:
+            - github.com/KredaWhiteboard/KredaServer/internal/konta$
+            - github.com/KredaWhiteboard/KredaServer/internal/pokoj$
+            - github.com/KredaWhiteboard/KredaServer/internal/obrazy$
+        konta:
+          files: ["**/internal/konta/**"]
+          list-mode: lax
+          deny: *serwisy
+          allow:
+            - github.com/KredaWhiteboard/KredaServer/internal/magazyn$
+        # Z pakietu konta wolno tu używać tylko typu Przepustka. Depguard widzi całe pakiety, więc tego nie sprawdzi.
+        pokoj:
+          files: ["**/internal/pokoj/**"]
+          list-mode: lax
+          deny: *serwisy
+          allow:
+            - github.com/KredaWhiteboard/KredaServer/internal/konta$
+            - github.com/KredaWhiteboard/KredaServer/internal/protokol$
+            - github.com/KredaWhiteboard/KredaServer/internal/magazyn$
+        # Tak samo jak w pokoju: z konta tylko typ Przepustka.
+        obrazy:
+          files: ["**/internal/obrazy/**"]
+          list-mode: lax
+          deny: *serwisy
+          allow:
+            - github.com/KredaWhiteboard/KredaServer/internal/konta$
+            - github.com/KredaWhiteboard/KredaServer/internal/magazyn$
+        # Tu trafiają też protokol i magazyn, które nie wołają nikogo. Serwisy składa tylko cmd/kreda.
+        pozostale:
+          files:
+            - "$all"
+            - "!**/cmd/kreda/**"
+            - "!**/internal/serwer/**"
+            - "!**/internal/konta/**"
+            - "!**/internal/pokoj/**"
+            - "!**/internal/obrazy/**"
+          list-mode: lax
+          deny: *serwisy
 formatters:
   enable:
     - gofmt
