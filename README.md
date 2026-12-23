@@ -1,38 +1,25 @@
 # KredaServer
 
-Serwer Kredy, tablicy do wspólnego rysowania. Go, biblioteka standardowa i SQLite.
-Rozmowę z klientem opisuje [PROTOKOL.md](PROTOKOL.md), a budowę serwera [serwer.md](https://github.com/Jacko0b/KredaEnvironment/blob/rozwoj/docs/serwer.md).
+Serwer Kredy, tablicy do wspólnego rysowania. Go, biblioteka standardowa i SQLite. Pod jednym adresem podaje stronę
+i API. Rozmowę z klientem opisuje [PROTOKOL.md](PROTOKOL.md), a budowę serwera [serwer.md](https://github.com/Jacko0b/KredaEnvironment/blob/rozwoj/docs/serwer.md).
 
 ## Uruchomienie
 
-Potrzebne są Go 1.27 i kompilator C, na przykład `gcc`, bo SQLite jest napisany w C.
+Potrzebne są Go 1.27 i kompilator C, na przykład `gcc`, bo SQLite jest napisany w C. Strona to folder `dist/`, który
+w [KredaClient](https://github.com/Jacko0b/KredaClient/blob/rozwoj/README.md) tworzy `npm run build`.
 
 ```bash
 export PORT=5000
 export KREDA_DANE="$HOME/kreda-dane"
-export DOZWOLONE_ZRODLA=http://localhost:8080
-go run ./cmd/kreda
+export KREDA_STRONA=../KredaClient/dist
+go run ./cmd/kreda      # http://localhost:5000
 ```
 
-| Zmienna | Znaczenie |
-|---|---|
-| `PORT` | port HTTP |
-| `KREDA_DANE` | folder danych, serwer sam go tworzy. Istniejący musi mieć prawa 700. |
-| `DOZWOLONE_ZRODLA` | adresy klienta dla CORS, rozdzielone przecinkami |
+Do pracy z `npm run dev` dodaj `export KREDA_ADRESY=http://localhost:8080`.
+Znaczenie zmiennych opisuje [UMOWA.md](https://github.com/Jacko0b/KredaE2E/blob/rozwoj/UMOWA.md).
 
-Wszystkie są wymagane. Serwer przy starcie sam wykonuje migracje. Gdy działa, `GET /zdrowie` zwraca 200.
-
-`sh buduj.sh PLIK` buduje serwer jako jeden statyczny plik. Tego samego skryptu używają Dockerfile i bramka.
-
-W kontenerze:
-
-```bash
-docker build -t kreda-server .
-docker run --rm -p 127.0.0.1:5000:5000 -v kreda-dane:/home/nonroot \
-  -e PORT=5000 -e KREDA_DANE=/home/nonroot/dane -e DOZWOLONE_ZRODLA kreda-server
-```
-
-Dane zostają w woluminie `kreda-dane`.
+`sh buduj.sh PLIK` buduje serwer jako jeden statyczny plik. Całą Kredę w kontenerze uruchamia
+[KredaEnvironment](https://github.com/Jacko0b/KredaEnvironment/blob/rozwoj/docs/uruchamianie.md).
 
 ## Praca nad kodem
 

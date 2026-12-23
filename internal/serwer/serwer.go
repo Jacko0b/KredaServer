@@ -1,13 +1,13 @@
-// Package serwer zawiera API Kredy: adresy HTTP i listę stron, które mogą je wołać. Nie ma dostępu do bazy.
+// Package serwer obsługuje HTTP pod jednym adresem: podaje stronę i API Kredy. Nie ma dostępu do bazy.
 package serwer
 
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
-	"slices"
-	"strings"
 	"time"
 	"uuid"
 
@@ -20,14 +20,21 @@ type api struct {
 	konta *konta.Konta
 }
 
-// Nowy zwraca API, które przeglądarka może wywołać tylko ze stron z listy dozwolonych źródeł.
-func Nowy(k *konta.Konta, dozwoloneZrodla []string) http.Handler {
+// Nowy zwraca API razem ze stroną z folderu zbudowanego klienta. Zmiany przyjmuje tylko ze stron
+// otwartych pod jednym z własnych adresów, np. "http://localhost:8080".
+func Nowy(k *konta.Konta, folderStrony fs.FS, wlasneAdresy []string) (http.Handler, error) {
+	klient, err := wczytajStrone(folderStrony)
+	if err != nil {
+		return nil, fmt.Errorf("folder strony: %w", err)
+	}
 	a := api{konta: k}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /zdrowie", a.zdrowie)
-	mux.HandleFunc("POST /whiteboards", a.utworzTablice)
-	mux.HandleFunc("GET /whiteboards/{id}", a.pobierzTablice)
-	return tylkoDozwoloneZrodla(dozwoloneZrodla, mux)
+	mux.HandleFunc("POST /api/tablice", a.utworzTablice)
+	mux.HandleFunc("GET /api/tablice/{id}", a.pobierzTablice)
+	mux.HandleFunc("GET /api/", http.NotFound) // bez tego nieznane API oddawałoby stronę
+	mux.Handle("GET /", klient)
+	return zNaglowkami(zmianyTylkoZ(wlasneAdresy, mux)), nil
 }
 
 func (a api) zdrowie(w http.ResponseWriter, r *http.Request) {
@@ -66,37 +73,6 @@ func (a api) pobierzTablice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	odpowiedzJSON(w, id.String())
-}
-
-// tylkoDozwoloneZrodla obsługuje CORS. Żądania z obcych stron odrzuca, zanim cokolwiek zrobią,
-// bo sam brak nagłówków CORS ukrywa odpowiedź, ale nie powstrzymuje prostego POST-a.
-func tylkoDozwoloneZrodla(zrodla []string, dalej http.Handler) http.Handler {
-	dozwolone := make([]string, 0, len(zrodla))
-	for _, z := range zrodla {
-		if z = strings.TrimRight(strings.TrimSpace(z), "/"); z != "" {
-			dozwolone = append(dozwolone, z)
-		}
-	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Add("Vary", "Origin")
-		zrodlo := r.Header.Get("Origin")
-		if zrodlo == "" { // spoza przeglądarki
-			dalej.ServeHTTP(w, r)
-			return
-		}
-		if !slices.Contains(dozwolone, zrodlo) {
-			http.Error(w, "Niedozwolone źródło", http.StatusForbidden)
-			return
-		}
-		w.Header().Set("Access-Control-Allow-Origin", zrodlo)
-		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		dalej.ServeHTTP(w, r)
-	})
 }
 
 func odpowiedzJSON(w http.ResponseWriter, dane any) {
