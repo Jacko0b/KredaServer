@@ -17,6 +17,7 @@ const (
 
 	// maksWpisow ogranicza pracę zapisującego, bo na jego transakcję czekają wszystkie tablice. O koszcie listy decyduje
 	// liczba wpisów w kawałkach, a nie liczba zmian: jeden element może ich mieć 64, a przesunięty dwa razy tyle.
+	// Tyle samo starych śladów kasuje najwyżej jedna transakcja. Mniejsza porcja nie nadążałaby za śladami po listach.
 	maksWpisow = 4096
 )
 
@@ -25,14 +26,17 @@ const (
 	zostawSlady = `
 		UPDATE kawalki INDEXED BY kawalki_elementu SET wersja = ?, odszedl = ?
 		WHERE tablica = ? AND element = ? AND odszedl IS NULL`
+	// Pełna kolejność sprawia, że oba polecenia niżej wybierają te same ślady, także przy równym czasie odejścia.
+	porcjaStarychSladow = `
+		SELECT tablica, kawalek, element, wersja FROM kawalki INDEXED BY kawalki_slady
+		WHERE odszedl < ? ORDER BY odszedl, tablica, kawalek, element LIMIT ?`
 	przesunPoczatekSladow = `
 		UPDATE tablice SET slady_od = max(slady_od, stare.wersja)
-		FROM (
-			SELECT tablica, max(wersja) AS wersja FROM kawalki INDEXED BY kawalki_slady
-			WHERE odszedl < ? GROUP BY tablica
-		) AS stare
+		FROM (SELECT tablica, max(wersja) AS wersja FROM (` + porcjaStarychSladow + `) GROUP BY tablica) AS stare
 		WHERE tablice.id = stare.tablica`
-	skasujSlady = "DELETE FROM kawalki INDEXED BY kawalki_slady WHERE odszedl < ?"
+	skasujSlady = `
+		DELETE FROM kawalki WHERE (tablica, kawalek, element) IN (
+			SELECT tablica, kawalek, element FROM (` + porcjaStarychSladow + `))`
 )
 
 // Powody odrzucenia listy. Element z innej tablicy jest traktowany tak, jakby go nie było.
@@ -201,12 +205,17 @@ func (z *zapisListy) zmienWpisy(ctx context.Context, polecenie string, argumenty
 	return err
 }
 
-// usunStareSlady kasuje ślady starsze niż czasSladow i zapamiętuje, od której wersji różnice są nadal pełne.
-func usunStareSlady(ctx context.Context, tx *sql.Tx, teraz time.Time) error {
+// usunStareSlady kasuje najwyżej maksWpisow najstarszych śladów starszych niż czasSladow i zapamiętuje, od której wersji
+// różnice są nadal pełne. Zwraca liczbę skasowanych, a resztę zostawia następnym transakcjom.
+func usunStareSlady(ctx context.Context, tx *sql.Tx, teraz time.Time) (int, error) {
 	granica := teraz.Add(-czasSladow).Unix()
-	if _, err := tx.ExecContext(ctx, przesunPoczatekSladow, granica); err != nil {
-		return err
+	if _, err := tx.ExecContext(ctx, przesunPoczatekSladow, granica, maksWpisow); err != nil {
+		return 0, err
 	}
-	_, err := tx.ExecContext(ctx, skasujSlady, granica)
-	return err
+	wynik, err := tx.ExecContext(ctx, skasujSlady, granica, maksWpisow)
+	if err != nil {
+		return 0, err
+	}
+	ile, err := wynik.RowsAffected()
+	return int(ile), err
 }

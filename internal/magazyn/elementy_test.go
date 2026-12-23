@@ -1,19 +1,4 @@
 // Testy elementów i kawałków: zapis list zmian, pełny odczyt, różnice, ślady usunięć i szybkość.
-//
-// Testy zakładają taki interfejs magazynu (nie może on wołać protokol, więc ma własne typy):
-//
-//	Obrys{X0, Y0, X1, Y1 int64}  // dziesiąte części jednostki
-//	Element{ID uuid.UUID; Rodzaj string; Obrys Obrys; Kolejnosc int64; Autor uuid.UUID; Wersja int64; Wyglad json.RawMessage}
-//	Zmiana{Operacja; Element}    // Operacja: Dodaj, Zmien, Usun; przy Usun liczy się tylko Element.ID
-//	Lista{ID, Tablica, Autor uuid.UUID; Zmiany []Zmiana}  // ID listy nadaje przeglądarka, po nim poznaje się powtórkę
-//	Kawalek{X, Y int64}
-//	Odczyt{Wersja int64; OdNowa bool; Elementy []Element; Usuniete []uuid.UUID}
-//	(*Magazyn).Zapisz(ctx, Lista) (wersja int64, error)
-//	(*Magazyn).CzytajKawalek(ctx, tablica uuid.UUID, Kawalek, od int64) (Odczyt, error)
-//	ErrBrakElementu              // zmiana elementu, którego na tej tablicy nie ma
-//
-// Autora, kolejność i wersję elementu ustala magazyn. od == 0 to pełny odczyt. Przy OdNowa w Elementy jest cały
-// kawałek, a bez niego czytający najpierw usuwa Usuniete, a potem wstawia Elementy.
 // Czas śladów pochodzi z time.Now (nie z SQL), a Zamknij kończy gorutyny magazynu: tego wymaga testing/synctest.
 package magazyn_test
 

@@ -15,9 +15,10 @@ func TestZapisSzukaKawalkowPoIndeksie(t *testing.T) {
 		argumenty int
 		chce      string
 	}{
-		"ślady po zmianie elementu": {zostawSlady, 4, "SEARCH kawalki USING INDEX kawalki_elementu (tablica=? AND element=?)"},
-		"początek śladów":           {przesunPoczatekSladow, 1, "SEARCH kawalki USING INDEX kawalki_slady (odszedl<?)"},
-		"kasowanie śladów":          {skasujSlady, 1, "SEARCH kawalki USING INDEX kawalki_slady (odszedl<?)"},
+		"ślady po zmianie elementu":  {zostawSlady, 4, "SEARCH kawalki USING INDEX kawalki_elementu (tablica=? AND element=?)"},
+		"początek śladów":            {przesunPoczatekSladow, 2, "SEARCH kawalki USING INDEX kawalki_slady (odszedl<?)"},
+		"wybór śladów do skasowania": {skasujSlady, 2, "SEARCH kawalki USING COVERING INDEX kawalki_slady (odszedl<?)"},
+		"kasowanie śladów":           {skasujSlady, 2, "SEARCH kawalki USING PRIMARY KEY (tablica=? AND kawalek=? AND element=?)"},
 	} {
 		if plan := planZapytania(t, m, p.polecenie, p.argumenty); !slices.Contains(plan, p.chce) {
 			t.Errorf("%s: plan\n%s\na miał zawierać\n%s", nazwa, strings.Join(plan, "\n"), p.chce)

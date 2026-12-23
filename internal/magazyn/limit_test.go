@@ -36,6 +36,27 @@ func zapiszListy(t *testing.T, m *Magazyn, listy ...Lista) (wersja int64) {
 	return wersja
 }
 
+// dodajStareSlady wpisuje od razu do bazy ślady losowych elementów, wszystkie starsze niż czasSladow.
+func dodajStareSlady(t *testing.T, m *Magazyn, tablica uuid.UUID, ile int) {
+	t.Helper()
+	_, err := m.zapis.ExecContext(t.Context(), `
+		WITH RECURSIVE numery (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM numery WHERE i < ?)
+		INSERT INTO kawalki (tablica, kawalek, element, wersja, odszedl)
+		SELECT ?, (i % 64) || ',0', lower(hex(randomblob(16))), 0, 0 FROM numery`, ile, tablica)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func ileSladow(t *testing.T, m *Magazyn) (ile int) {
+	t.Helper()
+	err := m.odczyt.QueryRowContext(t.Context(), "SELECT count(*) FROM kawalki WHERE odszedl IS NOT NULL").Scan(&ile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ile
+}
+
 func TestListaPonadLimitNieZapisujeNiczego(t *testing.T) {
 	const pelna = maksWpisow / maksKawalkow
 	m := otworz(t, nowyFolder(t))
@@ -85,8 +106,83 @@ func TestTransakcjaNieBierzeListPonadLimit(t *testing.T) {
 	}
 }
 
+func TestPelnaPorcjaStarychSladowZostawiaMiejsceNaJednaListe(t *testing.T) {
+	m := otworz(t, nowyFolder(t))
+	id := dodaj(t, m)
+	dodajStareSlady(t, m, id, maksWpisow)
+	z := &zapisujacy{baza: m.zapis, kolejka: make(chan zlecenie, 3)}
+	for range cap(z.kolejka) {
+		z.kolejka <- zlecenie{lista: listaZKreska(id)}
+	}
+	for _, chce := range []int{1, 2} {
+		zlecenia, _, err := z.zapiszRazem(t.Context(), <-z.kolejka)
+		if err != nil || len(zlecenia) != chce {
+			t.Fatalf("w transakcji jest %d list (błąd %v), a miało być %d", len(zlecenia), err, chce)
+		}
+	}
+}
+
+func TestZalegloscSladowZnikaPorcjami(t *testing.T) {
+	const pelna = maksWpisow / maksKawalkow
+	m := otworz(t, nowyFolder(t))
+	id := dodaj(t, m)
+	// Trzy listy usunięć odchodzą w tej samej sekundzie, a porcja miesza ich ślady. Ostatnia lista usuwa pół porcji.
+	var usuniecia []Lista
+	for _, ile := range []int{pelna, pelna, pelna / 2} {
+		dodanie := dodanieDuzych(id, ile)
+		zapiszListy(t, m, dodanie)
+		usuniecie := Lista{ID: uuid.NewV4(), Tablica: id}
+		for _, z := range dodanie.Zmiany {
+			usuniecie.Zmiany = append(usuniecie.Zmiany, Zmiana{Operacja: Usun, Element: Element{ID: z.Element.ID}})
+		}
+		usuniecia = append(usuniecia, usuniecie)
+	}
+	przedUsunieciami := zapiszListy(t, m, listaZKreska(id))
+	poUsunieciach := zapiszListy(t, m, usuniecia...)
+	if _, err := m.zapis.ExecContext(t.Context(), "UPDATE kawalki SET odszedl = 0 WHERE odszedl IS NOT NULL"); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, zostaje := range []int{maksWpisow * 3 / 2, maksWpisow / 2, 0} {
+		zapiszListy(t, m, listaZKreska(id))
+		if ile := ileSladow(t, m); ile != zostaje {
+			t.Fatalf("po zapisie jest %d śladów, a miało zostać %d", ile, zostaje)
+		}
+		for wersja := przedUsunieciami; wersja <= poUsunieciach; wersja++ {
+			sprawdzCzytajacego(t, m, id, wersja, usuniecia[wersja-przedUsunieciami:])
+		}
+		o, err := m.CzytajKawalek(t.Context(), id, Kawalek{}, przedUsunieciami)
+		if err != nil || !o.OdNowa {
+			t.Errorf("wersja sprzed skasowanych śladów: OdNowa %t i błąd %v, a miała być prośba o wczytanie od nowa", o.OdNowa, err)
+		}
+	}
+}
+
+// sprawdzCzytajacego sprawdza, że kto zna podaną wersję, wczyta kawałek od nowa albo dowie się o wszystkich
+// późniejszych usunięciach.
+func sprawdzCzytajacego(t *testing.T, m *Magazyn, tablica uuid.UUID, wersja int64, pozniejsze []Lista) {
+	t.Helper()
+	o, err := m.CzytajKawalek(t.Context(), tablica, Kawalek{}, wersja)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chce := 0
+	for _, l := range pozniejsze {
+		chce += len(l.Zmiany)
+	}
+	if !o.OdNowa && len(o.Usuniete) != chce {
+		t.Errorf("różnice od wersji %d mają %d usuniętych elementów, a miały mieć %d", wersja, len(o.Usuniete), chce)
+	}
+}
+
 // Architektura daje serwerowi 5 sekund na dopisanie tego, co czeka, a na tablicy jest do 10 osób.
 func TestNajdrozszeListyZapisujaSieWCzasieZamykania(t *testing.T) {
+	for nazwa, stareSlady := range map[string]int{"bez zaległości": 0, "z zaległością": 100_000} {
+		t.Run(nazwa, func(t *testing.T) { sprawdzCzasZamykania(t, stareSlady) })
+	}
+}
+
+func sprawdzCzasZamykania(t *testing.T, stareSlady int) {
 	const osoby = 10
 	m := otworz(t, nowyFolder(t))
 	id := dodaj(t, m)
@@ -100,6 +196,9 @@ func TestNajdrozszeListyZapisujaSieWCzasieZamykania(t *testing.T) {
 		}
 		przesuniecia = append(przesuniecia, przesuniecie)
 	}
+
+	// Zaległość dochodzi po przygotowaniach, żeby nie skasowały jej wcześniejsze zapisy.
+	dodajStareSlady(t, m, id, stareSlady)
 
 	start := time.Now()
 	var grupa sync.WaitGroup

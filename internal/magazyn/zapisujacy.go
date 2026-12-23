@@ -93,8 +93,9 @@ func (z *zapisujacy) pracuj() {
 	}
 }
 
-// zapiszRazem zapisuje w jednej transakcji pierwsze zlecenie i następne z kolejki, dopóki jakieś czeka, a zmienionych
-// wpisów jest mniej niż maksWpisow. Zwraca wzięte zlecenia i wynik każdego. Błąd oznacza, że nie zapisało się żadne.
+// zapiszRazem kasuje porcję starych śladów i zapisuje w tej samej transakcji pierwsze zlecenie oraz następne z kolejki,
+// dopóki jakieś czeka, a skasowanych i zmienionych wpisów jest razem mniej niż maksWpisow. Zwraca wzięte zlecenia
+// i wynik każdego. Błąd oznacza, że nie zapisało się żadne.
 func (z *zapisujacy) zapiszRazem(ctx context.Context, pierwsze zlecenie) ([]zlecenie, []wynikListy, error) {
 	zlecenia := []zlecenie{pierwsze}
 	tx, err := z.baza.BeginTx(ctx, nil)
@@ -104,11 +105,11 @@ func (z *zapisujacy) zapiszRazem(ctx context.Context, pierwsze zlecenie) ([]zlec
 	defer func() { _ = tx.Rollback() }() // po udanym Commit nic nie robi
 
 	teraz := time.Now()
-	if err := usunStareSlady(ctx, tx, teraz); err != nil {
+	wpisy, err := usunStareSlady(ctx, tx, teraz)
+	if err != nil {
 		return zlecenia, nil, fmt.Errorf("usuwanie starych śladów: %w", err)
 	}
 	var wyniki []wynikListy
-	wpisy := 0
 	for len(wyniki) < len(zlecenia) {
 		wynik, err := zapiszOsobno(ctx, tx, zlecenia[len(wyniki)].lista, teraz)
 		if err != nil {
