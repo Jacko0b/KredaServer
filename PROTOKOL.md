@@ -35,6 +35,8 @@ adres lub metodę: ich treść pochodzi z biblioteki Go.
 
 - Po każdej nieudanej próbie następna dla tego samego nicku czeka dłużej: 0,25 s, 0,5 s, 1 s i tak dalej do 10 s. Osobno liczą
   się próby spod jednego adresu, ale dopiero od jedenastej. Udane logowanie zeruje licznik nicku, a 15 minut bez prób oba.
+- Liczników jest stała liczba, po 65 536 dla nicków i adresów. Dwa nicki mogą więc wyjątkowo trafić na wspólny licznik
+  i czekać razem. Nicki, których nie może mieć żadne konto, zawsze liczą się razem.
 - Ciasteczko `__Host-kreda` ma `Secure`, `HttpOnly`, `SameSite=Lax` i `Path=/`. Chromium przyjmuje je także na
   `http://localhost`.
 - O ważności sesji decyduje serwer: kończy się po 14 dniach bez użycia, po wylogowaniu i po zmianie hasła.

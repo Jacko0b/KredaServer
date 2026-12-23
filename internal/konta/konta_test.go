@@ -1,9 +1,10 @@
-// Testy zasad: jakie hasła są dozwolone i że pusta przepustka nic nie daje.
+// Testy zasad: jakie hasła są dozwolone, jak liczą się niedozwolone nicki i że pusta przepustka nic nie daje.
 
 package konta
 
 import (
 	"errors"
+	"net/netip"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -43,7 +44,8 @@ func TestZaDlugieHasloNiePasuje(t *testing.T) {
 	}
 }
 
-func TestPustaPrzepustkaJestOdrzucana(t *testing.T) {
+func noweKonta(t *testing.T) *Konta {
+	t.Helper()
 	m, err := magazyn.Otworz(t.Context(), filepath.Join(t.TempDir(), "dane"))
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +55,24 @@ func TestPustaPrzepustkaJestOdrzucana(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if _, _, err := Nowe(m).NazwaIRola(t.Context(), Przepustka{}); !errors.Is(err, ErrPustaPrzepustka) {
+	return Nowe(m)
+}
+
+func TestNiedozwoloneNickiLiczaSieRazem(t *testing.T) {
+	k := noweKonta(t)
+	adres := netip.MustParseAddr("192.0.2.1")
+	for _, nick := range []string{"zły nick", strings.Repeat("x", 3900)} {
+		if _, err := k.Zaloguj(t.Context(), nick, "zle-haslo-1", adres); !errors.Is(err, ErrZleDane) {
+			t.Errorf("błąd %v, a miał być %v", err, ErrZleDane)
+		}
+	}
+	if wspolne, _ := k.hamulec.liczniki("", siecAdresu(adres)); wspolne.nieudane != 2 {
+		t.Errorf("wspólny licznik ma %d prób, a miał mieć 2", wspolne.nieudane)
+	}
+}
+
+func TestPustaPrzepustkaJestOdrzucana(t *testing.T) {
+	if _, _, err := noweKonta(t).NazwaIRola(t.Context(), Przepustka{}); !errors.Is(err, ErrPustaPrzepustka) {
 		t.Errorf("błąd %v, a miał być %v", err, ErrPustaPrzepustka)
 	}
 }

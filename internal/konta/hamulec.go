@@ -1,8 +1,12 @@
-// Hamulec na zgadywanie haseł: im więcej nieudanych prób, tym dłużej czeka następna. Liczy osobno dla nicku i dla adresu.
+// Hamulec na zgadywanie haseł: im więcej nieudanych prób, tym dłużej czeka następna. Liczy osobno dla nicku i dla adresu,
+// w stałej liczbie liczników, więc liczba prób nie zmienia zajętej pamięci.
 
 package konta
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
 	"net/netip"
 	"sync"
@@ -17,6 +21,7 @@ const (
 	darmoweProbyAdresu = 10               // spod jednego adresu może łączyć się wiele osób, np. przez proxy
 	dlugoscSieciIPv6   = 64               // tyle dostaje zwykle jeden odbiorca
 	dlugoscSieciIPv4   = 32
+	liczbaLicznikow    = 1 << 16 // tyle różnych numerów daje numerLicznika
 )
 
 // ZaDuzoProb znaczy, że kolejka prób jest pełna i trzeba spróbować ponownie po podanym czasie.
@@ -33,14 +38,18 @@ type proby struct {
 	nastepna time.Time // najwcześniejszy początek kolejnej próby
 }
 
+// hamulec wybiera licznik skrótem. Nicki, które trafią na ten sam, czekają razem, więc zalew prób nie skraca czekania.
 type hamulec struct {
+	sol     [sha256.Size]byte // losowa, żeby nikt nie umiał dobrać nicku do cudzego licznika
 	blokada sync.Mutex
-	nicki   map[string]proby
-	adresy  map[netip.Prefix]proby
+	nicki   [liczbaLicznikow]proby
+	adresy  [liczbaLicznikow]proby
 }
 
 func nowyHamulec() *hamulec {
-	return &hamulec{nicki: map[string]proby{}, adresy: map[netip.Prefix]proby{}}
+	h := &hamulec{}
+	_, _ = rand.Read(h.sol[:]) // nigdy nie zwraca błędu
+	return h
 }
 
 // zacznij mówi, ile ma poczekać ta próba. Od razu liczy ją jako nieudaną, żeby wysłanie wielu naraz nic nie dawało.
@@ -48,16 +57,15 @@ func (h *hamulec) zacznij(nick string, adres netip.Prefix) (time.Duration, error
 	h.blokada.Lock()
 	defer h.blokada.Unlock()
 	teraz := time.Now()
-	usunDawne(h.nicki, teraz)
-	usunDawne(h.adresy, teraz)
+	probyNicku, probyAdresu := h.liczniki(nick, adres)
 
-	poczatek := pozniejsza(teraz, pozniejsza(h.nicki[nick].nastepna, h.adresy[adres].nastepna))
+	poczatek := pozniejsza(teraz, pozniejsza(probyNicku.nastepna, probyAdresu.nastepna))
 	czekanie := poczatek.Sub(teraz)
 	if czekanie > najdluzszeCzekanie {
 		return 0, ZaDuzoProb{Za: czekanie - najdluzszeCzekanie}
 	}
-	h.nicki[nick] = h.nicki[nick].zKolejna(teraz, 0)
-	h.adresy[adres] = h.adresy[adres].zKolejna(teraz, darmoweProbyAdresu)
+	probyNicku.dolicz(teraz, 0)
+	probyAdresu.dolicz(teraz, darmoweProbyAdresu)
 	return czekanie, nil
 }
 
@@ -65,17 +73,26 @@ func (h *hamulec) zacznij(nick string, adres netip.Prefix) (time.Duration, error
 func (h *hamulec) udalaSie(nick string, adres netip.Prefix) {
 	h.blokada.Lock()
 	defer h.blokada.Unlock()
-	delete(h.nicki, nick)
-	if p, jest := h.adresy[adres]; jest {
-		p.nieudane--
-		h.adresy[adres] = p
-	}
+	probyNicku, probyAdresu := h.liczniki(nick, adres)
+	*probyNicku = proby{}
+	probyAdresu.nieudane--
 }
 
-func (p proby) zKolejna(teraz time.Time, darmowe int) proby {
+func (h *hamulec) liczniki(nick string, adres netip.Prefix) (probyNicku, probyAdresu *proby) {
+	return &h.nicki[h.numerLicznika(nick)], &h.adresy[h.numerLicznika(adres.String())]
+}
+
+func (h *hamulec) numerLicznika(klucz string) uint16 {
+	skrot := sha256.Sum256(append(h.sol[:], klucz...))
+	return binary.BigEndian.Uint16(skrot[:])
+}
+
+func (p *proby) dolicz(teraz time.Time, darmowe int) {
+	if teraz.Sub(p.nastepna) > pamiecProb {
+		p.nieudane = 0
+	}
 	p.nieudane++
 	p.nastepna = pozniejsza(teraz, p.nastepna).Add(odstep(p.nieudane - darmowe))
-	return p
 }
 
 func odstep(nieudane int) time.Duration {
@@ -87,14 +104,6 @@ func odstep(nieudane int) time.Duration {
 		czas *= 2
 	}
 	return min(czas, najdluzszyOdstep)
-}
-
-func usunDawne[K comparable](wpisy map[K]proby, teraz time.Time) {
-	for klucz, p := range wpisy {
-		if teraz.Sub(p.nastepna) > pamiecProb {
-			delete(wpisy, klucz)
-		}
-	}
 }
 
 func pozniejsza(a, b time.Time) time.Time {

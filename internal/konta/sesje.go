@@ -44,6 +44,9 @@ func (o Osoba) Nick() string {
 // jest za dużo, zwraca ZaDuzoProb. Nieistniejący nick przechodzi tę samą drogę co istniejący.
 func (k *Konta) Zaloguj(ctx context.Context, nick, haslo string, adres netip.Addr) (string, error) {
 	nick, siec := nickMaly(nick), siecAdresu(adres)
+	if !dozwolonyNick.MatchString(nick) {
+		nick = "" // takiego konta nie może być, więc wszystkie te próby liczą się razem
+	}
 	czekanie, err := k.hamulec.zacznij(nick, siec)
 	if err != nil {
 		return "", err
