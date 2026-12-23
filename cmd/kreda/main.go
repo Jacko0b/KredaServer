@@ -1,4 +1,4 @@
-// Program kreda uruchamia serwer tablicy do wspólnego rysowania.
+// Program kreda to cała tablica do wspólnego rysowania: podaje stronę, obsługuje API i trzyma dane.
 package main
 
 import (
@@ -38,7 +38,7 @@ func uruchom() error {
 	if err != nil {
 		return err
 	}
-	zrodla, err := wymagana("DOZWOLONE_ZRODLA")
+	folderStrony, err := wymagana("KREDA_STRONA")
 	if err != nil {
 		return err
 	}
@@ -56,9 +56,14 @@ func uruchom() error {
 		}
 	}()
 
+	adresy := wlasneAdresy(os.Getenv("KREDA_ADRESY"), port)
+	obsluga, err := serwer.Nowy(konta.Nowe(dane), os.DirFS(folderStrony), adresy)
+	if err != nil {
+		return err
+	}
 	srv := &http.Server{
 		Addr:              net.JoinHostPort("", port),
-		Handler:           serwer.Nowy(konta.Nowe(dane), strings.Split(zrodla, ",")),
+		Handler:           obsluga,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	bladNasluchu := make(chan error, 1)
@@ -88,4 +93,19 @@ func wymagana(nazwa string) (string, error) {
 		return "", fmt.Errorf("brak zmiennej środowiska %s", nazwa)
 	}
 	return wartosc, nil
+}
+
+// wlasneAdresy czyta listę adresów strony po przecinku. Pusta znaczy, że strona jest tylko na tym komputerze.
+func wlasneAdresy(lista, port string) []string {
+	if lista == "" {
+		return []string{"http://localhost:" + port}
+	}
+	var adresy []string
+	for adres := range strings.SplitSeq(lista, ",") {
+		// Przeglądarka podaje swój adres bez ukośnika na końcu. Pusty wpis pasowałby do żądania bez adresu.
+		if adres = strings.TrimRight(strings.TrimSpace(adres), "/"); adres != "" {
+			adresy = append(adresy, adres)
+		}
+	}
+	return adresy
 }
