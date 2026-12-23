@@ -1,4 +1,4 @@
-// Zapisujący: jedna gorutyna, która zapisuje wszystkie czekające listy zmian w jednej transakcji.
+// Zapisujący: jedna gorutyna, która łączy czekające listy zmian w transakcje o ograniczonym koszcie.
 
 package magazyn
 
@@ -31,6 +31,7 @@ type zlecenie struct {
 
 type wynikListy struct {
 	wersja int64
+	wpisy  int // koszt listy, także odrzuconej
 	err    error
 }
 
@@ -80,9 +81,8 @@ func (z *zapisujacy) zamknij() {
 func (z *zapisujacy) pracuj() {
 	defer close(z.koniec)
 	for pierwsze := range z.kolejka {
-		zlecenia := append([]zlecenie{pierwsze}, z.czekajace()...)
 		// W transakcji są listy wielu osób, więc nie może jej przerwać kontekst żadnej z nich.
-		wyniki, err := zapiszRazem(context.Background(), z.baza, zlecenia)
+		zlecenia, wyniki, err := z.zapiszRazem(context.Background(), pierwsze)
 		for i, zl := range zlecenia {
 			if err != nil {
 				zl.wynik <- wynikListy{err: err}
@@ -93,43 +93,49 @@ func (z *zapisujacy) pracuj() {
 	}
 }
 
-// czekajace odbiera z kolejki wszystko, co już w niej jest, i nie czeka na więcej.
-func (z *zapisujacy) czekajace() (zlecenia []zlecenie) {
-	for {
-		select {
-		case zl, otwarta := <-z.kolejka:
-			if !otwarta {
-				return zlecenia
-			}
-			zlecenia = append(zlecenia, zl)
-		default:
-			return zlecenia
-		}
-	}
-}
-
-// zapiszRazem zwraca osobny wynik dla każdej listy. Błąd oznacza, że nie zapisała się żadna.
-func zapiszRazem(ctx context.Context, baza *sql.DB, zlecenia []zlecenie) ([]wynikListy, error) {
-	tx, err := baza.BeginTx(ctx, nil)
+// zapiszRazem zapisuje w jednej transakcji pierwsze zlecenie i następne z kolejki, dopóki jakieś czeka, a zmienionych
+// wpisów jest mniej niż maksWpisow. Zwraca wzięte zlecenia i wynik każdego. Błąd oznacza, że nie zapisało się żadne.
+func (z *zapisujacy) zapiszRazem(ctx context.Context, pierwsze zlecenie) ([]zlecenie, []wynikListy, error) {
+	zlecenia := []zlecenie{pierwsze}
+	tx, err := z.baza.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("początek zapisu: %w", err)
+		return zlecenia, nil, fmt.Errorf("początek zapisu: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }() // po udanym Commit nic nie robi
 
 	teraz := time.Now()
 	if err := usunStareSlady(ctx, tx, teraz); err != nil {
-		return nil, fmt.Errorf("usuwanie starych śladów: %w", err)
+		return zlecenia, nil, fmt.Errorf("usuwanie starych śladów: %w", err)
 	}
-	wyniki := make([]wynikListy, len(zlecenia))
-	for i, zl := range zlecenia {
-		if wyniki[i], err = zapiszOsobno(ctx, tx, zl.lista, teraz); err != nil {
-			return nil, err
+	var wyniki []wynikListy
+	wpisy := 0
+	for len(wyniki) < len(zlecenia) {
+		wynik, err := zapiszOsobno(ctx, tx, zlecenia[len(wyniki)].lista, teraz)
+		if err != nil {
+			return zlecenia, nil, err
+		}
+		wyniki = append(wyniki, wynik)
+		wpisy += wynik.wpisy
+		if wpisy < maksWpisow {
+			zlecenia = append(zlecenia, z.czekajace()...)
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("koniec zapisu: %w", err)
+		return zlecenia, nil, fmt.Errorf("koniec zapisu: %w", err)
 	}
-	return wyniki, nil
+	return zlecenia, wyniki, nil
+}
+
+// czekajace odbiera z kolejki jedno zlecenie, a gdy żadne nie czeka, nie zwraca niczego.
+func (z *zapisujacy) czekajace() []zlecenie {
+	select {
+	case zl, otwarta := <-z.kolejka:
+		if otwarta {
+			return []zlecenie{zl}
+		}
+	default:
+	}
+	return nil
 }
 
 // zapiszOsobno wycofuje błędną listę bez ruszania pozostałych. Zwrócony błąd psuje całą transakcję,
@@ -138,12 +144,12 @@ func zapiszOsobno(ctx context.Context, tx *sql.Tx, l Lista, teraz time.Time) (wy
 	if _, err := tx.ExecContext(ctx, "SAVEPOINT lista"); err != nil {
 		return wynikListy{}, err
 	}
-	wersja, errListy := zapiszListe(ctx, tx, l, teraz)
+	wersja, wpisy, errListy := zapiszListe(ctx, tx, l, teraz)
 	if errListy != nil {
 		if _, err := tx.ExecContext(ctx, "ROLLBACK TO lista"); err != nil {
 			return wynikListy{}, errors.Join(errListy, err)
 		}
 	}
 	_, err := tx.ExecContext(ctx, "RELEASE lista")
-	return wynikListy{wersja: wersja, err: errListy}, err
+	return wynikListy{wersja: wersja, wpisy: wpisy, err: errListy}, err
 }
