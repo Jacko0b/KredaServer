@@ -35,6 +35,9 @@ adres lub metodę: ich treść pochodzi z biblioteki Go.
 
 - Po każdej nieudanej próbie następna dla tego samego nicku czeka dłużej: 0,25 s, 0,5 s, 1 s i tak dalej do 10 s. Osobno liczą
   się próby spod jednego adresu, ale dopiero od jedenastej. Udane logowanie zeruje licznik nicku, a 15 minut bez prób oba.
+- Adres to ten, z którego przyszło połączenie. Nagłówków w rodzaju `X-Forwarded-For` serwer nie czyta, bo może je wpisać
+  każdy. Za proxy HTTPS wszyscy mają więc jeden wspólny adres: po dziesięciu nieudanych próbach jednej osoby czekają też
+  pozostali, a przy pełnej kolejce każdy dostaje 429, także z dobrym hasłem. Zalogowanych to nie dotyczy.
 - Liczników jest stała liczba, po 65 536 dla nicków i adresów. Dwa nicki mogą więc wyjątkowo trafić na wspólny licznik
   i czekać razem. Nicki, których nie może mieć żadne konto, zawsze liczą się razem.
 - Ciasteczko `__Host-kreda` ma `Secure`, `HttpOnly`, `SameSite=Lax` i `Path=/`. Chromium przyjmuje je także na
@@ -49,6 +52,7 @@ adres lub metodę: ich treść pochodzi z biblioteki Go.
 
 ## Ochrona
 
+- Całe żądanie musi dotrzeć w ciągu minuty, a same nagłówki w 10 sekund. Potem serwer zamyka połączenie.
 - Żądanie inne niż `GET`, `HEAD` i `OPTIONS` musi mieć nagłówek `Origin` z jednym z własnych adresów Kredy (`KREDA_ADRESY`).
   Z innym albo bez niego dostaje 403 i nie jest wykonywane. Przeglądarka wysyła ten nagłówek sama.
 - Strona i API mają jeden adres, więc serwer nie wysyła nagłówków CORS.

@@ -22,6 +22,10 @@ import (
 // Umowa daje na zakończenie 5 sekund, więc trwające żądania dostają trochę mniej.
 const czasNaZamkniecie = 3 * time.Second
 
+// Limit na przysłanie całego żądania. Po nim serwer przerywa także obsługę, więc musi być dłuższy niż najdłuższe
+// czekanie na logowanie.
+const czasNaZadanie = time.Minute
+
 func main() {
 	if len(os.Args) > 1 {
 		if err := wykonajKomende(); err != nil {
@@ -87,6 +91,7 @@ func uruchom() error {
 		Addr:              net.JoinHostPort("", port),
 		Handler:           obsluga,
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       czasNaZadanie,
 	}
 	bladNasluchu := make(chan error, 1)
 	go func() { bladNasluchu <- srv.ListenAndServe() }()
