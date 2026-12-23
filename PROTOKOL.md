@@ -71,6 +71,9 @@ wysyła części adresu po `#`, więc klucz trafia do serwera tylko w treści ż
 - Zaproszenie działa 24 godziny. Zużyte, wygasłe, cofnięte i zmyślone daje na obu adresach to samo 404.
 - Miejsce zajmuje się w jednej transakcji z dopisaniem członka, a przy nowym koncie także z jego założeniem. Kto już jest
   na tablicy, nie zajmuje miejsca, więc dołączenie można bezpiecznie powtórzyć, dopóki zaproszenie nie wygaśnie.
+- Zakładania konta nie da się tak powtórzyć. Sesja powstaje dopiero po zapisaniu konta i miejsca, więc po błędzie 500 albo
+  zerwanym połączeniu konto może już istnieć. Ponowienie da wtedy 404 (nie ma wolnych miejsc) albo 422 (zajęty nick).
+  Osoba jest już na tablicy i wystarczy, że się zaloguje.
 - Gdy trzeba poprawić nick lub hasło, `POST /api/konta` odpowiada 422 i `{"pole", "powod"}`: `pole` to `"nick"` albo
   `"haslo"`, a `powod` to zdanie dla użytkownika. Zaproszenie jest sprawdzane wcześniej.
 - Usunięta osoba od razu dostaje 404, jakby tablicy nie było. Może wrócić tylko z zaproszeniem, więc jeśli zna czynny link,
