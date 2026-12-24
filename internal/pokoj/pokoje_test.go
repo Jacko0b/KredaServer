@@ -473,6 +473,42 @@ func TestNieodbierajaceKartyZajmujaNajwyzejSwojeMiejsca(t *testing.T) {
 	}
 }
 
+// Karta może zniknąć w dowolnej chwili między prośbą a odpowiedzią, więc test powtarza to wiele razy.
+func TestZnikajaceKartyNieZatrzymujaPokoju(t *testing.T) {
+	t.Parallel()
+	p, przepustka := nowePokoje(t)
+	zostaje := polacz(t, p, przepustka)
+	const (
+		rownolegle = 10
+		powtorzen  = 300
+	)
+	var grupa sync.WaitGroup
+	for range rownolegle {
+		grupa.Go(func() {
+			for range powtorzen {
+				pok, o, err := p.wejdz(przepustka)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				ctx, przerwij := context.WithCancelCause(t.Context())
+				k := nowaKarta(ctx, przerwij, nil, pok.pokoj, o)
+				var wczytywanie sync.WaitGroup
+				wczytywanie.Go(k.wczytuj)
+				for range 6 {
+					pok.zlec(func() { pok.pokazuj(k, protokol.Kawalki{}) })
+				}
+				przerwij(nil)
+				wczytywanie.Wait()
+				p.wyjdz(przepustka, pok)
+			}
+		})
+	}
+	grupa.Wait()
+	zostaje.wyslij(dodanie(5000))
+	zostaje.odbierz("potwierdzenie")
+}
+
 func TestZamkniecieNieCzekaDluzejNizTermin(t *testing.T) {
 	t.Parallel()
 	p, przepustka := nowePokoje(t)

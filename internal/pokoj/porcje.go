@@ -68,6 +68,15 @@ func (k *karta) wyslijPorcje() {
 	}
 }
 
+// porcjaGotowa pozwala karcie poprosić o następną porcję. Po końcu rozmowy nikt już na to nie czeka, a wołający, w tym
+// gorutyna pokoju, nie może przez to stanąć.
+func (k *karta) porcjaGotowa() {
+	select {
+	case k.porcjaWyslana <- struct{}{}:
+	case <-k.ctx.Done():
+	}
+}
+
 // pokazuj najpierw zapisuje kartę na zmiany wszystkich kawałków, a dopiero potem zaczyna je czytać. Nowa prośba
 // zastępuje poprzednią, więc kawałków, na które karta już nie patrzy, nikt nie wczytuje.
 func (p *pokoj) pokazuj(k *karta, w protokol.Kawalki) {
@@ -93,7 +102,7 @@ func (k *karta) poprosOPorcje() {
 // nigdy nie jest starszy niż to, co karta już dostała.
 func (p *pokoj) ustawPorcje(k *karta) {
 	if len(k.prosby) == 0 { // ostatnia prośba karty mogła być pusta
-		k.porcjaWyslana <- struct{}{}
+		k.porcjaGotowa()
 		return
 	}
 	pierwsza := &k.prosby[0]

@@ -146,7 +146,7 @@ func (k *karta) wysylaj() {
 		}
 		k.kolejka.wyslana()
 		if w.porcja {
-			k.porcjaWyslana <- struct{}{}
+			k.porcjaGotowa()
 		}
 	}
 }
