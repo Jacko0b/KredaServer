@@ -200,9 +200,11 @@ patrzący na te kawałki, kursor także ci, u których był poprzednio, a widok 
 
 ### Kolejność przy wejściu
 
-1. Karta łączy się i dostaje `osoby`. 2. Wysyła `kawalki`. Serwer najpierw zapisuje ją na zmiany wszystkich tych kawałków, a
-dopiero potem je czyta, więc nic nie ginie. 3. Kawałki przychodzą pojedynczo, w kolejności z prośby. Następną porcję serwer
-czyta dopiero, gdy wyśle poprzednią. Między nimi mogą przyjść `zmiana` i ruch na żywo, także z kawałków, które dopiero przyjdą.
+1. Karta łączy się i dostaje `osoby`.
+2. Wysyła `kawalki`. Serwer najpierw zapisuje ją na zmiany wszystkich tych kawałków, a dopiero potem je czyta, więc nic nie
+   ginie.
+3. Kawałki przychodzą pojedynczo, w kolejności z prośby. Następną porcję serwer czyta dopiero, gdy wyśle poprzednią. Między
+   nimi mogą przyjść `zmiana` i ruch na żywo, także z kawałków, które dopiero przyjdą.
 
 Każda porcja ma elementy w stanie z chwili jej odczytu, nigdy starszym niż to, co karta już dostała. O zmianach w porcjach, które
 już przyszły, mówi `zmiana`. Ta sama zmiana może więc przyjść dwa razy, w `kawalek` i zaraz po nim w `zmiana`, zawsze z tą
