@@ -41,7 +41,8 @@ func nowyZapisujacy(baza *sql.DB) *zapisujacy {
 	return z
 }
 
-// Zapisz zapisuje całą listę albo nic. Powtórzona lista niczego nie zmienia i zwraca tę samą wersję. Po przerwaniu ctx nie wiadomo, czy lista się zapisała, więc trzeba ją wysłać ponownie.
+// Zapisz zapisuje całą listę albo nic. Powtórzona lista niczego nie zmienia i zwraca tę samą wersję. Po przerwaniu ctx
+// nie wiadomo, czy lista się zapisała, więc trzeba ją wysłać ponownie.
 func (m *Magazyn) Zapisz(ctx context.Context, l Lista) (Zapis, error) {
 	return m.zapisujacy.zapisz(ctx, l)
 }
