@@ -19,6 +19,8 @@ const (
 	czasPozegnania    = 500 * time.Millisecond // potem serwer zrywa połączenie bez czekania na odpowiedź
 )
 
+// Koniec ctx nie może przerywać samych operacji na połączeniu, bo biblioteka zerwałaby je bez podania powodu. Dlatego
+// dostają one context.WithoutCancel, a te, które się zablokują, kończy Rozmawiaj po czasPozegnania.
 type karta struct {
 	ctx        context.Context // trwa tak długo jak rozmowa
 	przerwij   context.CancelCauseFunc
@@ -70,7 +72,7 @@ func (k *karta) rozmawiaj() {
 }
 
 // czytaj po końcu rozmowy nadal odbiera, ale już pomija wiadomości: przeglądarka musi odpowiedzieć na pożegnanie.
-// Kończy się dopiero z połączeniem, bo przerwanie samego odczytu zerwałoby je bez podania powodu.
+// Kończy się dopiero z połączeniem.
 func (k *karta) czytaj() {
 	for {
 		_, dane, err := k.polaczenie.Read(context.WithoutCancel(k.ctx))
@@ -137,7 +139,7 @@ func (k *karta) wysylaj() {
 		if !jest {
 			return
 		}
-		if err := k.polaczenie.Write(k.ctx, websocket.MessageText, w.dane); err != nil {
+		if err := k.polaczenie.Write(context.WithoutCancel(k.ctx), websocket.MessageText, w.dane); err != nil {
 			k.przerwij(err)
 			return
 		}
@@ -156,7 +158,7 @@ func (k *karta) podtrzymuj() {
 		case <-k.ctx.Done():
 			return
 		case <-zegar.C:
-			ctx, anuluj := context.WithTimeout(k.ctx, coIlePodtrzymanie)
+			ctx, anuluj := context.WithTimeout(context.WithoutCancel(k.ctx), coIlePodtrzymanie)
 			err := k.polaczenie.Ping(ctx)
 			anuluj()
 			if err != nil {

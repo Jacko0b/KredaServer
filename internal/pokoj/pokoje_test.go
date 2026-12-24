@@ -191,6 +191,20 @@ func TestKodZamknieciaMowiDlaczego(t *testing.T) {
 	}
 }
 
+// Zaraz po wejściu serwer wysyła listę osób, więc prawo często kończy się w trakcie wysyłania.
+func TestPowodZamknieciaDocieraMimoTrwajacegoWysylania(t *testing.T) {
+	t.Parallel()
+	p, przepustka := nowePokoje(t)
+	for nr := range 100 {
+		b := polacz(t, p, przepustka)
+		b.zabierz()
+		if kod := b.kodZamkniecia(); kod != websocket.StatusPolicyViolation {
+			t.Fatalf("połączenie %d: kod %d, a miał być %d", nr, kod, websocket.StatusPolicyViolation)
+		}
+		<-b.koniec
+	}
+}
+
 func TestMilczacaPrzegladarkaTraciPolaczenieWCiaguSekundy(t *testing.T) {
 	t.Parallel()
 	p, przepustka := nowePokoje(t)
