@@ -53,6 +53,9 @@ func (z *zapisujacy) zapisz(ctx context.Context, l Lista) (Zapis, error) {
 	if z.zamkniety {
 		return Zapis{}, ErrZamkniety
 	}
+	if err := ctx.Err(); err != nil { // select niżej mógłby mimo to oddać listę wolnemu zapisującemu
+		return Zapis{}, err
+	}
 	wynik := make(chan wynikListy, 1) // miejsce na wynik, na który po przerwaniu ctx nikt już nie czeka
 	select {
 	case z.kolejka <- zlecenie{lista: l, wynik: wynik}:

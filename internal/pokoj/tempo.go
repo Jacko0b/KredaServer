@@ -7,7 +7,10 @@ import (
 	"time"
 )
 
-const maksNaSekunde = 100
+const (
+	maksNaSekunde = 100
+	oknoTempa     = time.Second
+)
 
 // tempo pamięta chwile ostatnich wiadomości w tablicy używanej w kółko.
 type tempo struct {
@@ -20,7 +23,7 @@ type tempo struct {
 func (t *tempo) wolno(teraz time.Time) bool {
 	t.blokada.Lock()
 	defer t.blokada.Unlock()
-	if teraz.Sub(t.chwile[t.nastepna]) < time.Second {
+	if teraz.Sub(t.chwile[t.nastepna]) < oknoTempa {
 		return false
 	}
 	t.chwile[t.nastepna] = teraz

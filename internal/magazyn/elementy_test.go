@@ -76,7 +76,7 @@ func (b tablica) zapisz(zmiany ...magazyn.Zmiana) int64 {
 
 func (b tablica) czytaj(x, y, od int64) magazyn.Odczyt {
 	b.t.Helper()
-	o, err := b.m.CzytajKawalek(b.t.Context(), b.id, magazyn.Kawalek{X: x, Y: y}, od)
+	o, err := b.m.CzytajKawalek(b.t.Context(), b.id, magazyn.Kawalek{X: x, Y: y}, magazyn.Postep{Od: od})
 	if err != nil {
 		b.t.Fatal(err)
 	}

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -20,7 +21,8 @@ import (
 	"github.com/KredaWhiteboard/KredaServer/internal/serwer"
 )
 
-// Umowa daje na zakończenie 5 sekund, więc trwające żądania dostają trochę mniej.
+// Wspólny termin dla rozmów na żywo i żądań. Umowa daje na zakończenie 5 sekund, a po terminie serwer kończy jeszcze
+// transakcję, którą zaczął, i zamyka bazę.
 const czasNaZamkniecie = 3 * time.Second
 
 // Limit na przysłanie całego żądania. Po nim serwer przerywa także obsługę, więc musi być dłuższy niż najdłuższe
@@ -106,9 +108,11 @@ func uruchom() error {
 	}
 
 	slog.Info("serwer kończy pracę")
-	pokoje.Zamknij() // Shutdown nie czeka na WebSockety
 	ctxZamkniecia, anuluj := context.WithTimeout(context.Background(), czasNaZamkniecie)
 	defer anuluj()
+	var rozmowy sync.WaitGroup
+	rozmowy.Go(func() { pokoje.Zamknij(ctxZamkniecia) }) // Shutdown nie zajmuje się WebSocketami
+	defer rozmowy.Wait()
 	err = srv.Shutdown(ctxZamkniecia)
 	if errors.Is(err, context.DeadlineExceeded) {
 		slog.Warn("przerywam niedokończone żądania")

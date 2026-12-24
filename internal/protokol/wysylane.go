@@ -24,7 +24,7 @@ type WyslanaZmiana struct {
 	ID       uuid.UUID       `json:"id,omitzero"`
 }
 
-// WyslanyKawalek to cały kawałek albo różnice od wersji, którą karta już miała.
+// WyslanyKawalek to porcja całego kawałka albo różnic od wersji, którą karta już miała.
 type WyslanyKawalek struct {
 	X        int64            `json:"x"`
 	Y        int64            `json:"y"`
@@ -32,6 +32,7 @@ type WyslanyKawalek struct {
 	OdNowa   bool             `json:"odNowa"`
 	Elementy []WyslanyElement `json:"elementy"`
 	Usuniete []uuid.UUID      `json:"usuniete"`
+	Dalej    bool             `json:"dalej"` // to nie jest ostatnia porcja
 }
 
 // ObecnaKarta to jedna otwarta karta przeglądarki. Ta sama osoba może mieć ich kilka.

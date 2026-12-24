@@ -10,32 +10,35 @@ import (
 
 func TestNajpierwPrzepadaRuchNaZywo(t *testing.T) {
 	q := nowaKolejka()
-	q.dodajKawalek(make([]byte, 2*maksKolejki)) // nie zajmuje miejsca zmianom
-	q.dodajNaZywo(make([]byte, maksNaZywo+1))
+	q.dodajNaZywo([]byte("mieści się"))
+	porcja := wiadomosc{dane: make([]byte, maksNaZywo), porcja: true}
+	if !q.dodaj(porcja) {
+		t.Fatal("porcja kawałka została odrzucona")
+	}
 	q.dodajNaZywo([]byte("przepada"))
 	if ile := len(q.wiadomosci); ile != 2 {
-		t.Fatalf("w kolejce jest %d wiadomości, a miał być kawałek i jeden ruch", ile)
+		t.Fatalf("w kolejce jest %d wiadomości, a miał być jeden ruch i porcja kawałka", ile)
 	}
-	if !q.dodaj(make([]byte, maksKolejki-maksNaZywo-1)) {
+	if !q.dodaj(wiadomosc{dane: make([]byte, maksKolejki-q.bajty)}) {
 		t.Error("zmiana, która mieści się co do bajtu, została odrzucona")
 	}
-	if q.dodaj([]byte("x")) {
+	if q.dodaj(wiadomosc{dane: []byte("x")}) {
 		t.Error("zmiana ponad limit została przyjęta")
 	}
 
-	for _, kawalek := range []bool{true, false} {
-		if w, jest := q.nastepna(t.Context()); !jest || w.kawalek != kawalek {
-			t.Fatalf("zdjęta wiadomość: jest=%t kawałek=%t, a miało być kawałek=%t", jest, w.kawalek, kawalek)
+	for _, chce := range []bool{false, true} {
+		if w, jest := q.nastepna(t.Context()); !jest || w.porcja != chce {
+			t.Fatalf("zdjęta wiadomość: jest=%t porcja=%t, a miało być porcja=%t", jest, w.porcja, chce)
 		}
 	}
-	if !q.dodaj([]byte("x")) {
+	if !q.dodaj(wiadomosc{dane: []byte("x")}) {
 		t.Error("po wysłaniu części kolejka nadal nie przyjmuje zmian")
 	}
 }
 
 func TestKolejkaKonczySieZKontekstem(t *testing.T) {
 	q := nowaKolejka()
-	q.dodaj([]byte("x"))
+	q.dodaj(wiadomosc{dane: []byte("x")})
 	ctx, przerwij := context.WithCancel(t.Context())
 	przerwij()
 	if _, jest := q.nastepna(ctx); jest {

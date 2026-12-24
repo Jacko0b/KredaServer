@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -68,7 +69,7 @@ func polacz(t *testing.T, p *Pokoje, przepustka konta.Przepustka) przegladarka {
 	koniec := make(chan struct{})
 	serwer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer close(koniec)
-		polaczenie, err := websocket.Accept(w, r, nil)
+		polaczenie, err := Przyjmij(w, r)
 		if err != nil {
 			t.Error(err)
 			return
@@ -98,6 +99,8 @@ type odebrana struct {
 	Wersja   int64
 	Powod    string
 	Osoby    []protokol.ObecnaKarta
+	OdNowa   bool
+	Dalej    bool
 	Elementy []struct{ ID string }
 }
 
@@ -132,8 +135,16 @@ func (b przegladarka) kodZamkniecia() websocket.StatusCode {
 }
 
 func dodanie(x int64) string {
-	return fmt.Sprintf(`{"typ":"zmiana","id":%q,"zmiany":[{"operacja":"dodaj","element":{"id":%q,"rodzaj":"kreska",`+
-		`"x":%d,"y":5000,"przesuniecia":[],"kolor":"#000000","grubosc":40,"krycie":100}}]}`, uuid.NewV4(), uuid.NewV4(), x)
+	return listaKresek(uuid.NewV4(), 1, x, "")
+}
+
+func listaKresek(lista uuid.UUID, ile int, x int64, przesuniecia string) string {
+	zmiany := make([]string, ile)
+	for i := range zmiany {
+		zmiany[i] = fmt.Sprintf(`{"operacja":"dodaj","element":{"id":%q,"rodzaj":"kreska","x":%d,"y":5000,`+
+			`"przesuniecia":[%s],"kolor":"#000000","grubosc":40,"krycie":100}}`, uuid.NewV4(), x, przesuniecia)
+	}
+	return fmt.Sprintf(`{"typ":"zmiana","id":%q,"zmiany":[%s]}`, lista, strings.Join(zmiany, ","))
 }
 
 const (
@@ -161,6 +172,7 @@ func TestKodZamknieciaMowiDlaczego(t *testing.T) {
 			}
 		}, websocket.StatusPolicyViolation},
 	} {
+		time.Sleep(oknoTempa) // to ta sama osoba, więc wiadomości z poprzedniego przypadku nadal się liczą
 		b := polacz(t, p, przypadek.przepustka)
 		przypadek.zrob(b)
 		if kod := b.kodZamkniecia(); kod != przypadek.chce {
@@ -170,7 +182,7 @@ func TestKodZamknieciaMowiDlaczego(t *testing.T) {
 
 	ostatnia := polacz(t, p, przepustka)
 	ostatnia.odbierz("osoby")
-	go p.Zamknij()
+	go p.Zamknij(t.Context())
 	if kod := ostatnia.kodZamkniecia(); kod != websocket.StatusGoingAway {
 		t.Errorf("koniec pracy serwera: kod %d", kod)
 	}
@@ -322,5 +334,144 @@ func TestNajwyzejDwadziesciaKartJednejOsoby(t *testing.T) {
 	}
 	if _, _, err := p.wejdz(przepustka); !errors.Is(err, errZaDuzoKart) {
 		t.Errorf("karta ponad limit: %v", err)
+	}
+}
+
+func TestLimitWiadomosciDzialaPoPowrocie(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, przepustka := nowePokoje(t)
+		wejdz := func() (*otwarty, *osoba) {
+			pok, o, err := p.wejdz(przepustka)
+			sprawdz(t, err)
+			return pok, o
+		}
+		pamietanych := func() int {
+			p.blokada.Lock()
+			defer p.blokada.Unlock()
+			return len(p.osoby)
+		}
+		pok, o := wejdz()
+		for range maksNaSekunde {
+			o.tempo.wolno(time.Now())
+		}
+		p.wyjdz(przepustka, pok)
+		// Drugie wyjście jest później, więc minutnik z pierwszego nie może jeszcze usunąć osoby.
+		time.Sleep(oknoTempa / 2)
+		pok, o = wejdz()
+		if o.tempo.wolno(time.Now()) {
+			t.Error("po szybkim powrocie limit zaczął się od nowa")
+		}
+		p.wyjdz(przepustka, pok)
+		time.Sleep(oknoTempa * 3 / 4)
+		synctest.Wait()
+		if pamietanych() != 1 {
+			t.Error("osoba zniknęła przed upływem okna limitu od ostatniego wyjścia")
+		}
+		time.Sleep(czasPustegoPokoju) // znika też pokój, bo jego gorutyna musi się skończyć razem z testem
+		synctest.Wait()
+		if pamietanych() != 0 {
+			t.Error("osoba bez kart nie zniknęła")
+		}
+	})
+}
+
+func TestDuzyKawalekPrzychodziPorcjami(t *testing.T) {
+	t.Parallel()
+	p, przepustka := nowePokoje(t)
+	b := polacz(t, p, przepustka)
+	b.odbierz("osoby")
+	dlugaKreska := strings.TrimSuffix(strings.Repeat("[10,0,500],", 5000), ",")
+	const ile = 12 // około 650 KB
+	for range ile {
+		b.wyslij(listaKresek(uuid.NewV4(), 1, 0, dlugaKreska))
+		b.odbierz("potwierdzenie")
+	}
+	b.wyslij(patrzTu)
+	elementow := 0
+	for nr := 1; ; nr++ {
+		porcja := b.odbierz("kawalek")
+		elementow += len(porcja.Elementy)
+		if porcja.OdNowa != (nr == 1) || len(porcja.Elementy) > 10 {
+			t.Errorf("porcja %d: odNowa=%t, elementów %d", nr, porcja.OdNowa, len(porcja.Elementy))
+		}
+		if !porcja.Dalej {
+			break
+		}
+	}
+	if elementow != ile {
+		t.Errorf("porcje mają razem %d elementów, a miało być %d", elementow, ile)
+	}
+}
+
+func TestNieodbierajaceKartyZajmujaNajwyzejSwojeMiejsca(t *testing.T) {
+	t.Parallel()
+	p, przepustka := nowePokoje(t)
+	pok, o, err := p.wejdz(przepustka)
+	sprawdz(t, err)
+	defer p.wyjdz(przepustka, pok)
+	ctx, przerwij := context.WithCancelCause(t.Context())
+	var grupa sync.WaitGroup
+	defer grupa.Wait()
+	defer przerwij(nil)
+	// Kart nie obsługuje żadna gorutyna wysyłająca, więc żadna porcja nie zostanie odebrana.
+	karty := make([]*karta, maksKart)
+	for i := range karty {
+		k := nowaKarta(ctx, przerwij, nil, pok.pokoj, o)
+		karty[i] = k
+		grupa.Go(k.wczytuj)
+		pok.zlec(func() { pok.pokazuj(k, protokol.Kawalki{Kawalki: []protokol.Kawalek{{}}}) })
+	}
+	czekajacych := func() (ile int) {
+		for _, k := range karty {
+			k.kolejka.blokada.Lock()
+			ile += len(k.kolejka.wiadomosci)
+			k.kolejka.blokada.Unlock()
+		}
+		return ile
+	}
+	for koniec := time.Now().Add(5 * time.Second); czekajacych() < maksPorcjiOsoby && time.Now().Before(koniec); {
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(50 * time.Millisecond) // tyle wystarczyłoby pozostałym kartom na odczyt pustego kawałka
+	if ile := czekajacych(); ile != maksPorcjiOsoby || len(p.porcje) != maksPorcjiOsoby {
+		t.Errorf("czeka %d porcji i zajmuje %d miejsc, a miało być po %d", ile, len(p.porcje), maksPorcjiOsoby)
+	}
+}
+
+func TestZamkniecieNieCzekaDluzejNizTermin(t *testing.T) {
+	t.Parallel()
+	p, przepustka := nowePokoje(t)
+	// Każda kreska przechodzi przez 60 kawałków, więc lista jest blisko limitu wpisów.
+	const kresek = 68
+	karty := make([]przegladarka, maksKart)
+	for i := range karty {
+		karty[i] = polacz(t, p, przepustka)
+		karty[i].odbierz("osoby")
+	}
+	for _, b := range karty {
+		b.wyslij(listaKresek(uuid.NewV4(), kresek, 0, "["+fmt.Sprint(59*10240)+",0]"))
+	}
+	p.blokada.Lock()
+	o := p.osoby[przepustka.Konto()]
+	p.blokada.Unlock()
+	odebranych := func() int {
+		o.tempo.blokada.Lock()
+		defer o.tempo.blokada.Unlock()
+		return o.tempo.nastepna
+	}
+	for odebranych() < len(karty) {
+		time.Sleep(time.Millisecond)
+	}
+
+	const termin = 100 * time.Millisecond
+	ctx, anuluj := context.WithTimeout(t.Context(), termin)
+	defer anuluj()
+	start := time.Now()
+	p.Zamknij(ctx)
+	if trwalo := time.Since(start); trwalo > termin+2*time.Second { // z zapasem na obciążony komputer
+		t.Errorf("zamykanie trwało %v", trwalo)
+	}
+	if err := p.zapisy.Err(); err == nil {
+		t.Error("wszystkie listy zdążyły się zapisać, więc test niczego nie sprawdził")
 	}
 }

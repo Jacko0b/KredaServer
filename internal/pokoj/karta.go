@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	coIlePodtrzymanie = 20 * time.Second // tyle samo jest na odpowiedź
-	czasPozegnania    = 500 * time.Millisecond
+	coIlePodtrzymanie = 20 * time.Second       // tyle samo jest na odpowiedź
+	czasPozegnania    = 500 * time.Millisecond // potem serwer zrywa połączenie bez czekania na odpowiedź
 )
 
 type karta struct {
@@ -27,23 +27,27 @@ type karta struct {
 	osoba      *osoba
 	kolejka    *kolejka
 
+	doWczytania   chan struct{} // karta czeka na porcję kawałka
+	porcjaWyslana chan struct{}
+
 	// Pola niżej rusza tylko gorutyna pokoju.
 	nr               int64
 	oglada           map[string]bool // nazwy kawałków, o których zmianach karta ma wiedzieć
-	prosby           []protokol.Kawalek
-	kawalekWKolejce  bool
+	prosby           []prosba
 	widok            *protokol.Widok
 	kawalkiPodKursor []string
 }
 
 func nowaKarta(ctx context.Context, przerwij context.CancelCauseFunc, polaczenie *websocket.Conn, p *pokoj, o *osoba) *karta {
 	return &karta{
-		ctx:        ctx,
-		przerwij:   przerwij,
-		polaczenie: polaczenie,
-		pokoj:      p,
-		osoba:      o,
-		kolejka:    nowaKolejka(),
+		ctx:           ctx,
+		przerwij:      przerwij,
+		polaczenie:    polaczenie,
+		pokoj:         p,
+		osoba:         o,
+		kolejka:       nowaKolejka(),
+		doWczytania:   make(chan struct{}, 1),
+		porcjaWyslana: make(chan struct{}, 1),
 	}
 }
 
@@ -55,6 +59,7 @@ func (k *karta) rozmawiaj() {
 	var grupa sync.WaitGroup
 	defer grupa.Wait()
 	grupa.Go(k.wysylaj)
+	grupa.Go(k.wczytuj)
 	grupa.Go(k.podtrzymuj)
 	grupa.Go(func() {
 		<-k.ctx.Done()
@@ -64,13 +69,10 @@ func (k *karta) rozmawiaj() {
 }
 
 // czytaj po końcu rozmowy nadal odbiera, ale już pomija wiadomości: przeglądarka musi odpowiedzieć na pożegnanie.
-// Gdy nie zrobi tego na czas, koniec kontekstu odczytu zrywa połączenie.
+// Kończy się dopiero z połączeniem, bo przerwanie samego odczytu zerwałoby je bez podania powodu.
 func (k *karta) czytaj() {
-	odczyt, zerwij := context.WithCancel(context.WithoutCancel(k.ctx))
-	defer zerwij()
-	context.AfterFunc(k.ctx, func() { time.AfterFunc(czasPozegnania, zerwij) })
 	for {
-		_, dane, err := k.polaczenie.Read(odczyt)
+		_, dane, err := k.polaczenie.Read(context.WithoutCancel(k.ctx))
 		if err != nil {
 			k.przerwij(err)
 			return
@@ -117,7 +119,11 @@ func (k *karta) wyslij(dane []byte, err error) {
 		k.zawiedz("kodowanie wiadomości", err)
 		return
 	}
-	if !k.kolejka.dodaj(dane) {
+	k.ustaw(wiadomosc{dane: dane})
+}
+
+func (k *karta) ustaw(w wiadomosc) {
+	if !k.kolejka.dodaj(w) {
 		k.przerwij(errNieOdbiera)
 	}
 }
@@ -140,8 +146,8 @@ func (k *karta) wysylaj() {
 			k.przerwij(err)
 			return
 		}
-		if w.kawalek {
-			k.pokoj.zlec(func() { k.pokoj.wyslanoKawalek(k) })
+		if w.porcja {
+			k.porcjaWyslana <- struct{}{}
 		}
 	}
 }

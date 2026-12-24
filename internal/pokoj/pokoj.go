@@ -16,6 +16,8 @@ type pokoj struct {
 	magazyn  *magazyn.Magazyn
 	tablica  uuid.UUID
 	zlecenia chan func()
+	zapisy   context.Context // skończony, gdy na zapis nie ma już czasu
+	porcje   miejsca         // wspólne dla wszystkich pokoi
 
 	// zapis obejmuje zapisanie listy i przekazanie jej innym. Dzięki temu karty dostają zmiany w kolejności wersji,
 	// a czekanie na bazę nie wstrzymuje ruchu na żywo.
@@ -26,8 +28,8 @@ type pokoj struct {
 	ostatniNr int64
 }
 
-func nowyPokoj(m *magazyn.Magazyn, tablica uuid.UUID) *pokoj {
-	p := &pokoj{magazyn: m, tablica: tablica, zlecenia: make(chan func())}
+func nowyPokoj(zapisy context.Context, m *magazyn.Magazyn, porcje miejsca, tablica uuid.UUID) *pokoj {
+	p := &pokoj{magazyn: m, tablica: tablica, zlecenia: make(chan func()), zapisy: zapisy, porcje: porcje}
 	go func() {
 		for zlecenie := range p.zlecenia {
 			zlecenie()
@@ -47,11 +49,11 @@ func (p *pokoj) zamknij() {
 }
 
 // zapisz czeka na zapis listy, a potem potwierdza ją autorowi i przekazuje oglądającym. Lista odebrana przed
-// rozłączeniem autora zapisuje się i dociera do innych mimo rozłączenia.
+// rozłączeniem autora zapisuje się i dociera do innych mimo rozłączenia, chyba że serwer kończy pracę i brakuje czasu.
 func (p *pokoj) zapisz(autor *karta, lista protokol.ListaZmian) {
 	p.zapis.Lock()
 	defer p.zapis.Unlock()
-	zapis, err := p.magazyn.Zapisz(context.WithoutCancel(autor.ctx), doZapisu(p.tablica, autor.osoba.konto, lista))
+	zapis, err := p.magazyn.Zapisz(p.zapisy, doZapisu(p.tablica, autor.osoba.konto, lista))
 	switch {
 	case err == nil:
 		p.zlec(func() { p.oglosZapis(autor, lista, zapis) })

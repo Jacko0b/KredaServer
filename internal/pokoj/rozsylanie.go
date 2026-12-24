@@ -1,4 +1,5 @@
-// Co pokój wysyła której karcie: obecność, kawałki, zapisane zmiany i ruch na żywo. Wszystko tutaj wykonuje gorutyna pokoju.
+// Co pokój wysyła której karcie: obecność, zapisane zmiany i ruch na żywo. Kawałki są w porcje.go.
+// Wszystko tutaj wykonuje gorutyna pokoju.
 
 package pokoj
 
@@ -30,54 +31,6 @@ func (p *pokoj) oglosOsoby() {
 	for _, k := range p.karty {
 		k.wyslij(protokol.KodujOsoby(k.nr, obecne))
 	}
-}
-
-// pokazuj najpierw zapisuje kartę na zmiany wszystkich kawałków, a dopiero potem zaczyna je czytać. Nowa prośba
-// zastępuje poprzednią, więc kawałków, na które karta już nie patrzy, nikt nie wczytuje.
-func (p *pokoj) pokazuj(k *karta, w protokol.Kawalki) {
-	k.oglada = map[string]bool{}
-	for _, kawalek := range w.Kawalki {
-		k.oglada[magazyn.Kawalek{X: kawalek.X, Y: kawalek.Y}.String()] = true
-		k.oglada[magazyn.WszystkieKawalki] = true
-	}
-	k.prosby = w.Kawalki
-	p.wyslijNastepnyKawalek(k)
-}
-
-func (p *pokoj) wyslanoKawalek(k *karta) {
-	k.kawalekWKolejce = false
-	p.wyslijNastepnyKawalek(k)
-}
-
-// wyslijNastepnyKawalek czyta kawałki po jednym, w tempie, w jakim karta je odbiera. Między nimi pokój zajmuje się
-// innymi. Zapisane zmiany ogłasza ta sama gorutyna, więc odczyt nigdy nie jest starszy niż to, co karta już dostała.
-func (p *pokoj) wyslijNastepnyKawalek(k *karta) {
-	if k.kawalekWKolejce || len(k.prosby) == 0 {
-		return
-	}
-	prosba := k.prosby[0]
-	k.prosby = k.prosby[1:]
-	odczyt, err := p.magazyn.CzytajKawalek(k.ctx, p.tablica, magazyn.Kawalek{X: prosba.X, Y: prosba.Y}, prosba.Wersja)
-	if err != nil {
-		k.zawiedz("odczyt kawałka", err)
-		return
-	}
-	kawalek := protokol.WyslanyKawalek{
-		X: prosba.X, Y: prosba.Y, Wersja: odczyt.Wersja, OdNowa: odczyt.OdNowa, Usuniete: odczyt.Usuniete,
-		Elementy: make([]protokol.WyslanyElement, len(odczyt.Elementy)),
-	}
-	for i, e := range odczyt.Elementy {
-		kawalek.Elementy[i] = protokol.WyslanyElement{
-			ID: e.ID, Rodzaj: e.Rodzaj, Kolejnosc: e.Kolejnosc, Wersja: e.Wersja, Wyglad: e.Wyglad,
-		}
-	}
-	dane, err := protokol.KodujKawalek(kawalek)
-	if err != nil {
-		k.zawiedz("kodowanie kawałka", err)
-		return
-	}
-	k.kawalekWKolejce = true
-	k.kolejka.dodajKawalek(dane)
 }
 
 // oglosZapis potwierdza listę autorowi, a innym kartom przekazuje te zmiany, które dotyczą oglądanych kawałków.

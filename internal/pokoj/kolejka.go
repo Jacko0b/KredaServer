@@ -13,8 +13,8 @@ const (
 )
 
 type wiadomosc struct {
-	dane    []byte
-	kawalek bool
+	dane   []byte
+	porcja bool // kawałka
 }
 
 type kolejka struct {
@@ -22,7 +22,7 @@ type kolejka struct {
 
 	blokada    sync.Mutex // chroni pola niżej
 	wiadomosci []wiadomosc
-	bajty      int // bez kawałków
+	bajty      int
 }
 
 func nowaKolejka() *kolejka {
@@ -30,19 +30,13 @@ func nowaKolejka() *kolejka {
 }
 
 // dodaj zwraca false, gdy wiadomość się nie mieści. Nie wolno jej wtedy pominąć, trzeba rozłączyć kartę.
-func (q *kolejka) dodaj(dane []byte) bool {
-	return q.wstaw(wiadomosc{dane: dane}, maksKolejki-len(dane))
+func (q *kolejka) dodaj(w wiadomosc) bool {
+	return q.wstaw(w, maksKolejki-len(w.dane))
 }
 
 // dodajNaZywo pomija wiadomość, gdy karta nie nadąża z odbieraniem.
 func (q *kolejka) dodajNaZywo(dane []byte) {
 	q.wstaw(wiadomosc{dane: dane}, maksNaZywo)
-}
-
-// dodajKawalek nie liczy się do limitu, bo kawałek bywa większy od niego. Naraz może czekać tylko jeden, a pilnuje
-// tego pokój.
-func (q *kolejka) dodajKawalek(dane []byte) {
-	q.wstaw(wiadomosc{dane: dane, kawalek: true}, maksKolejki)
 }
 
 // wstaw dodaje wiadomość tylko wtedy, gdy czeka najwyżej tyle bajtów.
@@ -53,9 +47,7 @@ func (q *kolejka) wstaw(w wiadomosc, najwyzejCzeka int) bool {
 		return false
 	}
 	q.wiadomosci = append(q.wiadomosci, w)
-	if !w.kawalek {
-		q.bajty += len(w.dane)
-	}
+	q.bajty += len(w.dane)
 	select {
 	case q.sygnal <- struct{}{}:
 	default:
@@ -86,8 +78,6 @@ func (q *kolejka) zdejmij() (wiadomosc, bool) {
 	w := q.wiadomosci[0]
 	q.wiadomosci[0] = wiadomosc{} // żeby wysłana treść nie została w pamięci
 	q.wiadomosci = q.wiadomosci[1:]
-	if !w.kawalek {
-		q.bajty -= len(w.dane)
-	}
+	q.bajty -= len(w.dane)
 	return w, true
 }

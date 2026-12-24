@@ -9,8 +9,6 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/coder/websocket"
-
 	"github.com/KredaWhiteboard/KredaServer/internal/konta"
 	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
 	"github.com/KredaWhiteboard/KredaServer/internal/protokol"
@@ -27,6 +25,9 @@ type Pokoje struct {
 	rozmowy sync.WaitGroup
 	koniec  context.Context // skończony, gdy serwer kończy pracę
 	zakoncz context.CancelFunc
+	zapisy  context.Context // skończony, gdy listy, które jeszcze czekają, mają zostać bez zapisu
+	porzuc  context.CancelFunc
+	porcje  miejsca
 
 	blokada sync.Mutex // chroni pola niżej
 	otwarte map[uuid.UUID]*otwarty
@@ -40,21 +41,27 @@ type otwarty struct {
 	sprzatanie *time.Timer // zamyka pusty pokój
 }
 
-// osoba to jedno konto. Limit wiadomości jest wspólny dla wszystkich jej kart.
+// osoba to jedno konto. Limity są wspólne dla wszystkich jej kart, a limit wiadomości działa też po wyjściu i powrocie.
 type osoba struct {
-	konto int64
-	nick  string
-	karty int
-	tempo tempo
+	konto  int64
+	nick   string
+	karty  int
+	wyszla time.Time // kiedy zamknęła ostatnią kartę
+	tempo  tempo
+	porcje miejsca
 }
 
 // Nowe zwraca serwis bez otwartych tablic.
 func Nowe(m *magazyn.Magazyn) *Pokoje {
 	koniec, zakoncz := context.WithCancel(context.Background())
+	zapisy, porzuc := context.WithCancel(context.Background())
 	return &Pokoje{
 		magazyn: m,
 		koniec:  koniec,
 		zakoncz: zakoncz,
+		zapisy:  zapisy,
+		porzuc:  porzuc,
+		porcje:  make(miejsca, maksPorcji),
 		otwarte: map[uuid.UUID]*otwarty{},
 		osoby:   map[int64]*osoba{},
 	}
@@ -62,24 +69,29 @@ func Nowe(m *magazyn.Magazyn) *Pokoje {
 
 // Rozmawiaj prowadzi rozmowę z jedną kartą przeglądarki i wraca po zamknięciu połączenia. Koniec ctx oznacza,
 // że osoba straciła prawo do tablicy.
-func (p *Pokoje) Rozmawiaj(ctx context.Context, przepustka konta.Przepustka, polaczenie *websocket.Conn) {
+func (p *Pokoje) Rozmawiaj(ctx context.Context, przepustka konta.Przepustka, polaczenie Polaczenie) {
 	polaczenie.SetReadLimit(protokol.MaksRozmiar)
 	ctx, przerwij := context.WithCancelCause(ctx)
 	defer przerwij(nil)
+	context.AfterFunc(ctx, func() {
+		time.AfterFunc(czasPozegnania, func() { _ = polaczenie.siec.Close() }) // zwykle jest już zamknięte
+	})
 	pok, o, err := p.wejdz(przepustka)
 	if err != nil {
 		przerwij(err)
-		zegnaj(ctx, polaczenie)
+		zegnaj(ctx, polaczenie.Conn)
 		return
 	}
 	defer p.wyjdz(przepustka, pok)
 	defer context.AfterFunc(p.koniec, func() { przerwij(errSerwerKonczy) })()
 
-	nowaKarta(ctx, przerwij, polaczenie, pok.pokoj, o).rozmawiaj()
+	nowaKarta(ctx, przerwij, polaczenie.Conn, pok.pokoj, o).rozmawiaj()
 }
 
-// Zamknij kończy wszystkie rozmowy. Wraca, gdy listy zmian, które serwer już odebrał, są w bazie.
-func (p *Pokoje) Zamknij() {
+// Zamknij kończy wszystkie rozmowy i czeka, aż listy zmian, które serwer już odebrał, będą w bazie. Po końcu ctx
+// przestaje czekać: reszta list zostaje bez potwierdzenia, więc przeglądarki wyślą je ponownie.
+func (p *Pokoje) Zamknij(ctx context.Context) {
+	defer context.AfterFunc(ctx, func() { p.porzuc() })()
 	p.blokada.Lock()
 	p.zakoncz()
 	p.blokada.Unlock()
@@ -97,18 +109,20 @@ func (p *Pokoje) wejdz(przepustka konta.Przepustka) (*otwarty, *osoba, error) {
 	}
 	o, jest := p.osoby[przepustka.Konto()]
 	if !jest {
-		o = &osoba{konto: przepustka.Konto(), nick: przepustka.Nick()}
+		o = &osoba{konto: przepustka.Konto(), nick: przepustka.Nick(), porcje: make(miejsca, maksPorcjiOsoby)}
 		p.osoby[przepustka.Konto()] = o
-		p.odnotujOsoby()
 	}
 	if o.karty >= maksKart {
 		return nil, nil, errZaDuzoKart
 	}
 	o.karty++
+	if o.karty == 1 {
+		p.odnotujOsoby()
+	}
 
 	pok, jest := p.otwarte[przepustka.Tablica()]
 	if !jest {
-		pok = &otwarty{pokoj: nowyPokoj(p.magazyn, przepustka.Tablica())}
+		pok = &otwarty{pokoj: nowyPokoj(p.zapisy, p.magazyn, p.porcje, przepustka.Tablica())}
 		p.otwarte[przepustka.Tablica()] = pok
 	}
 	pok.karty++
@@ -130,8 +144,19 @@ func (p *Pokoje) wyjdz(przepustka konta.Przepustka, pok *otwarty) {
 	o := p.osoby[przepustka.Konto()]
 	o.karty--
 	if o.karty == 0 {
-		delete(p.osoby, przepustka.Konto())
+		o.wyszla = time.Now()
+		time.AfterFunc(oknoTempa, func() { p.zapomnij(o) })
 		p.odnotujOsoby()
+	}
+}
+
+// zapomnij usuwa osobę dopiero wtedy, gdy żadna jej wiadomość nie liczy się już do limitu. Gdy osoba w tym czasie
+// wróciła i znów wyszła, zrobi to minutnik z późniejszego wyjścia.
+func (p *Pokoje) zapomnij(o *osoba) {
+	p.blokada.Lock()
+	defer p.blokada.Unlock()
+	if o.karty == 0 && time.Since(o.wyszla) >= oknoTempa && p.osoby[o.konto] == o {
+		delete(p.osoby, o.konto)
 	}
 }
 
@@ -147,5 +172,11 @@ func (p *Pokoje) usunPusty(tablica uuid.UUID, pok *otwarty) {
 
 // odnotujOsoby zapisuje zdarzenie, które właściciel serwera śledzi własnymi narzędziami.
 func (p *Pokoje) odnotujOsoby() {
-	slog.Info("zmieniła się liczba osób na tablicach", "zdarzenie", "osoby", "ile", len(p.osoby))
+	ile := 0
+	for _, o := range p.osoby {
+		if o.karty > 0 {
+			ile++
+		}
+	}
+	slog.Info("zmieniła się liczba osób na tablicach", "zdarzenie", "osoby", "ile", ile)
 }

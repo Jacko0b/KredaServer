@@ -5,9 +5,8 @@ package serwer
 import (
 	"net/http"
 
-	"github.com/coder/websocket"
-
 	"github.com/KredaWhiteboard/KredaServer/internal/konta"
+	"github.com/KredaWhiteboard/KredaServer/internal/pokoj"
 )
 
 func (a api) rozmowa(w http.ResponseWriter, r *http.Request, przepustka konta.Przepustka) {
@@ -17,11 +16,10 @@ func (a api) rozmowa(w http.ResponseWriter, r *http.Request, przepustka konta.Pr
 		return
 	}
 	defer wyszedl()
-	// Origin sprawdza już zmianyTylkoZ, według tej samej listy adresów co przy zmianach. Biblioteka porównałaby go
-	// z nagłówkiem Host, który za proxy może być inny.
-	polaczenie, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+	// Origin sprawdza już zmianyTylkoZ, według tej samej listy adresów co przy zmianach.
+	polaczenie, err := pokoj.Przyjmij(w, r)
 	if err != nil {
-		return // odpowiedź wysłała już biblioteka
+		return // odpowiedź jest już wysłana
 	}
 	a.pokoje.Rozmawiaj(ctx, przepustka, polaczenie)
 }

@@ -149,12 +149,16 @@ Gdy karta znika z listy, znika też jej kursor i niedokończona kreska.
   {"karta": 2, "nick": "kuba"}]}
 ```
 
-**`kawalek`**: odpowiedź na jeden kawałek z prośby. Przy `odNowa` w `elementy` jest cały kawałek i zastępuje to, co karta miała.
-Bez `odNowa` to różnice: najpierw trzeba usunąć `usuniete`, a potem wstawić `elementy`. `kolejnosc` mówi, co leży wyżej.
-Element w kilku kawałkach przychodzi w każdym z nich.
+**`kawalek`**: odpowiedź na jeden kawałek z prośby: cały kawałek albo różnice od wersji, którą karta podała. Przy `odNowa` trzeba
+najpierw zapomnieć, co karta w nim miała. Potem trzeba usunąć `usuniete`, a na końcu wstawić `elementy`. `kolejnosc` mówi,
+co leży wyżej. Element w kilku kawałkach przychodzi w każdym z nich.
+
+Duży kawałek przychodzi w kilku porcjach, każda jako osobny `kawalek`. `dalej` znaczy, że będzie następna. `odNowa` ma tylko
+pierwsza porcja całego kawałka. Może się jednak pojawić także w trakcie różnic, gdy serwer nie ma już ich pełnych: wtedy cały
+kawałek przychodzi od początku.
 
 ```json
-{"typ": "kawalek", "x": 0, "y": 0, "wersja": 42, "odNowa": false,
+{"typ": "kawalek", "x": 0, "y": 0, "wersja": 42, "odNowa": false, "dalej": false,
  "elementy": [{"id": "1b4e28ba-2fa1-41d2-883f-0016d3cca427", "rodzaj": "kreska", "kolejnosc": 17, "wersja": 42,
    "x": 1200, "y": -340, "przesuniecia": [[10, 0, 500]], "kolor": "#f76c00", "grubosc": 40, "krycie": 100}],
  "usuniete": ["7f1f3a52-3c0e-4b3f-8d57-52f5f0a3c9de"]}
@@ -195,22 +199,31 @@ patrzący na te kawałki, kursor także ci, u których był poprzednio, a widok 
 ### Kolejność przy wejściu
 
 1. Karta łączy się i dostaje `osoby`. 2. Wysyła `kawalki`. Serwer najpierw zapisuje ją na zmiany wszystkich tych kawałków, a
-dopiero potem je czyta, więc nic nie ginie. 3. Kawałki przychodzą pojedynczo, w kolejności z prośby, w tempie, w jakim karta
-je odbiera. Między nimi mogą przyjść `zmiana` i ruch na żywo, także z kawałków, które dopiero przyjdą.
+dopiero potem je czyta, więc nic nie ginie. 3. Kawałki przychodzą pojedynczo, w kolejności z prośby. Następną porcję serwer
+czyta dopiero, gdy wyśle poprzednią. Między nimi mogą przyjść `zmiana` i ruch na żywo, także z kawałków, które dopiero przyjdą.
 
-Wersje w kolejnych `kawalek`, `zmiana` i nowych `potwierdzenie` nigdy nie maleją. Ta sama zmiana może przyjść dwa razy, w `kawalek`
-i zaraz po nim w `zmiana`, zawsze z tą samą wersją. Dlatego `dodaj` elementu, który karta już ma, zastępuje go, a `usun`
-nieistniejącego niczego nie robi.
+Każda porcja ma elementy w stanie z chwili jej odczytu, nigdy starszym niż to, co karta już dostała. O zmianach w porcjach, które
+już przyszły, mówi `zmiana`. Ta sama zmiana może więc przyjść dwa razy, w `kawalek` i zaraz po nim w `zmiana`, zawsze z tą
+samą wersją elementu. Dlatego `dodaj` elementu, który karta już ma, zastępuje go, a `usun` nieistniejącego niczego nie robi.
 
-Od chwili, gdy przyszedł `kawalek`, karta zna go w najwyższej wersji, jaką potem dostała w `kawalek`, `zmiana` lub `potwierdzenie`,
-dopóki ma go w ostatniej prośbie. Wcześniej zna go tylko w tej wersji, którą sama podała.
+Którą wersję kawałka karta zna i może podać w następnej prośbie:
+
+- Do ostatniej porcji tę, którą sama podała, a po `odNowa` żadną, czyli 0.
+- Od ostatniej porcji jej `wersja`, a potem najwyższą, jaka przyszła później w `zmiana` lub `potwierdzenie`, dopóki karta ma ten
+  kawałek w ostatniej prośbie. `wersja` jest we wszystkich porcjach ta sama, z chwili odczytu pierwszej. Wersja z innego
+  `kawalek` się nie liczy, bo `zmiana` do niej może dopiero iść.
+- Po nowej prośbie serwer zaczyna niedokończony kawałek od początku, ale porcja wysłana wcześniej może jeszcze przyjść. Karta,
+  która podała wersję 0, pomija więc porcje tego kawałka aż do tej z `odNowa`.
 
 ### Limity
 
 - Wiadomość od przeglądarki ma najwyżej 64 KB.
-- Osoba wysyła najwyżej 100 wiadomości na sekundę i ma najwyżej 20 kart, razem na wszystkich tablicach.
-- Na odebranie czeka najwyżej 1 MB wiadomości, nie licząc jednego kawałka. Gdy czeka więcej niż 64 KB, przepadają `punkty`, `kursor`
-  i `widok`. Gdy nie mieści się nic innego, serwer rozłącza kartę.
+- Osoba wysyła najwyżej 100 wiadomości na sekundę i ma najwyżej 20 kart, razem na wszystkich tablicach. Rozłączenie i powrót nie
+  zerują limitu wiadomości.
+- Na odebranie przez kartę czeka najwyżej 1 MB wiadomości, razem z porcją kawałka. Gdy czeka więcej niż 64 KB, przepadają
+  `punkty`, `kursor` i `widok`. Gdy nie mieści się coś innego, serwer rozłącza kartę.
+- Porcja kawałka ma około 512 KB. Może być większa najwyżej o jeden element. Naraz czekają na odebranie najwyżej 4 porcje jednej osoby
+  i 16 wszystkich osób, a następne karty czekają na swoją kolej.
 - Co 20 sekund serwer wysyła ping, na który przeglądarka odpowiada sama. Na odpowiedź czeka następne 20.
 
 ### Po utracie połączenia
@@ -226,7 +239,8 @@ dopóki ma go w ostatniej prośbie. Wcześniej zna go tylko w tej wersji, któr�
 
 Po powrocie karta wysyła `kawalki` z wersjami, które zna, i dostaje różnice albo cały kawałek. Listy bez `potwierdzenie` wysyła
 ponownie z tym samym `id`: jeśli były już zapisane, dostanie samo potwierdzenie. Lista, którą serwer odebrał, zapisuje się i dociera
-do innych także wtedy, gdy autor rozłączył się przed potwierdzeniem.
+do innych także wtedy, gdy autor rozłączył się przed potwierdzeniem. Wyjątkiem jest koniec pracy serwera: listy, na które
+zabraknie czasu, zostają bez zapisu i bez potwierdzenia.
 
 Usunięcie z tablicy i wylogowanie zamykają połączenia w ciągu sekundy. Zmiana hasła komendą i wygaśnięcie sesji zamykają je
 najpóźniej po 20 sekundach.
