@@ -306,7 +306,9 @@ func TestUzyciemJestWiadomoscANieSamoPolaczenie(t *testing.T) {
 func TestKursorIWidok(t *testing.T) {
 	t.Parallel()
 	p, przepustka := nowePokoje(t)
-	autor, oglada := polacz(t, p, przepustka), polacz(t, p, przepustka)
+	autor := polacz(t, p, przepustka)
+	autor.odbierz("osoby") // dopiero teraz autor na pewno jest na liście osób przed oglądającym
+	oglada := polacz(t, p, przepustka)
 	oglada.wyslij(patrzDalej)
 	oglada.odbierz("kawalek")
 
