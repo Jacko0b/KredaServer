@@ -17,7 +17,10 @@ type pokoj struct {
 	tablica  uuid.UUID
 	zlecenia chan func()
 	zapisy   context.Context // skończony, gdy na zapis nie ma już czasu
-	porcje   miejsca         // wspólne dla wszystkich pokoi
+
+	// Wspólne dla wszystkich pokoi.
+	porcje      miejsca
+	poczekalnia *poczekalnia
 
 	// zapis obejmuje zapisanie listy i przekazanie jej innym. Dzięki temu karty dostają zmiany w kolejności wersji,
 	// a czekanie na bazę nie wstrzymuje ruchu na żywo.
@@ -28,8 +31,10 @@ type pokoj struct {
 	ostatniNr int64
 }
 
-func nowyPokoj(zapisy context.Context, m *magazyn.Magazyn, porcje miejsca, tablica uuid.UUID) *pokoj {
-	p := &pokoj{magazyn: m, tablica: tablica, zlecenia: make(chan func()), zapisy: zapisy, porcje: porcje}
+func nowyPokoj(zapisy context.Context, m *magazyn.Magazyn, porcje miejsca, poczekalnia *poczekalnia, tablica uuid.UUID) *pokoj {
+	p := &pokoj{
+		magazyn: m, tablica: tablica, zlecenia: make(chan func()), zapisy: zapisy, porcje: porcje, poczekalnia: poczekalnia,
+	}
 	go func() {
 		for zlecenie := range p.zlecenia {
 			zlecenie()

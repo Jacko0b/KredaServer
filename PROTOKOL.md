@@ -220,10 +220,13 @@ Którą wersję kawałka karta zna i może podać w następnej prośbie:
 - Wiadomość od przeglądarki ma najwyżej 64 KB.
 - Osoba wysyła najwyżej 100 wiadomości na sekundę i ma najwyżej 20 kart, razem na wszystkich tablicach. Rozłączenie i powrót nie
   zerują limitu wiadomości.
-- Na odebranie przez kartę czeka najwyżej 1 MB wiadomości, razem z porcją kawałka. Gdy czeka więcej niż 64 KB, przepadają
-  `punkty`, `kursor` i `widok`. Gdy nie mieści się coś innego, serwer rozłącza kartę.
-- Porcja kawałka ma około 512 KB. Może być większa najwyżej o jeden element. Naraz czekają na odebranie najwyżej 4 porcje jednej osoby
-  i 16 wszystkich osób, a następne karty czekają na swoją kolej.
+- Na odebranie czeka najwyżej 1 MB wiadomości jednej karty, 3 MB wszystkich kart jednej osoby i 8 MB na całym serwerze, razem
+  z porcjami kawałków. Wiadomość liczy się przy każdej karcie osobno, do końca wysyłania.
+- Gdy na kartę czeka więcej niż 64 KB, przepadają jej `punkty`, `kursor` i `widok`. Ponad 1 MB serwer ją rozłącza. Gdy limit
+  przekracza osoba, traci tę kartę, która najdłużej niczego nie odebrała. Gdy przekracza go serwer, traci ją osoba, na którą
+  czeka najwięcej.
+- Porcja kawałka ma około 512 KB. Może być większa najwyżej o jeden element. Naraz czekają na odebranie najwyżej 2 porcje jednej osoby
+  i 8 wszystkich osób, a następne karty czekają na swoją kolej.
 - Co 20 sekund serwer wysyła ping, na który przeglądarka odpowiada sama. Na odpowiedź czeka następne 20.
 
 ### Po utracie połączenia

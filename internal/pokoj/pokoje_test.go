@@ -423,9 +423,9 @@ func TestNieodbierajaceKartyZajmujaNajwyzejSwojeMiejsca(t *testing.T) {
 	}
 	czekajacych := func() (ile int) {
 		for _, k := range karty {
-			k.kolejka.blokada.Lock()
-			ile += len(k.kolejka.wiadomosci)
-			k.kolejka.blokada.Unlock()
+			if _, jest := k.kolejka.podejrzyj(); jest {
+				ile++
+			}
 		}
 		return ile
 	}

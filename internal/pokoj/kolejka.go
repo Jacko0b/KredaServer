@@ -1,15 +1,10 @@
-// Kolejka wiadomości do jednej karty. Ma stały limit, więc kto nie odbiera, nie zajmuje pamięci serwera.
+// Kolejka wiadomości do jednej karty. Ile wolno w niej trzymać, pilnuje poczekalnia.
 
 package pokoj
 
 import (
 	"context"
-	"sync"
-)
-
-const (
-	maksKolejki = 1 << 20  // bajtów
-	maksNaZywo  = 64 << 10 // gdy czeka więcej bajtów, ruch na żywo przepada
+	"time"
 )
 
 type wiadomosc struct {
@@ -18,47 +13,60 @@ type wiadomosc struct {
 }
 
 type kolejka struct {
-	sygnal chan struct{} // coś przybyło
+	poczekalnia *poczekalnia
+	osoba       *osoba
+	przerwij    context.CancelCauseFunc // rozłącza kartę
+	sygnal      chan struct{}           // coś przybyło
 
-	blokada    sync.Mutex // chroni pola niżej
-	wiadomosci []wiadomosc
-	bajty      int
+	// Pola niżej chroni blokada poczekalni.
+	wiadomosci []wiadomosc // pierwsza zostaje tu do końca wysyłania, bo do tego czasu zajmuje pamięć
+	czeka      int         // bajtów
+	odKiedy    time.Time   // czeka pierwsza wiadomość
 }
 
-func nowaKolejka() *kolejka {
-	return &kolejka{sygnal: make(chan struct{}, 1)}
-}
-
-// dodaj zwraca false, gdy wiadomość się nie mieści. Nie wolno jej wtedy pominąć, trzeba rozłączyć kartę.
-func (q *kolejka) dodaj(w wiadomosc) bool {
-	return q.wstaw(w, maksKolejki-len(w.dane))
+// dodaj ustawia wiadomość, której nie wolno pominąć. Gdy brakuje na nią miejsca, poczekalnia rozłącza kartę.
+func (q *kolejka) dodaj(w wiadomosc) {
+	q.poczekalnia.blokada.Lock()
+	defer q.poczekalnia.blokada.Unlock()
+	q.wstaw(w)
 }
 
 // dodajNaZywo pomija wiadomość, gdy karta nie nadąża z odbieraniem.
 func (q *kolejka) dodajNaZywo(dane []byte) {
-	q.wstaw(wiadomosc{dane: dane}, maksNaZywo)
+	q.poczekalnia.blokada.Lock()
+	defer q.poczekalnia.blokada.Unlock()
+	if q.czeka <= maksNaZywo {
+		q.wstaw(wiadomosc{dane: dane})
+	}
 }
 
-// wstaw dodaje wiadomość tylko wtedy, gdy czeka najwyżej tyle bajtów.
-func (q *kolejka) wstaw(w wiadomosc, najwyzejCzeka int) bool {
-	q.blokada.Lock()
-	defer q.blokada.Unlock()
-	if q.bajty > najwyzejCzeka {
-		return false
+func (q *kolejka) wstaw(w wiadomosc) {
+	if !q.poczekalnia.kolejki[q] {
+		return // karta jest już rozłączona
+	}
+	if len(q.wiadomosci) == 0 {
+		q.odKiedy = time.Now()
 	}
 	q.wiadomosci = append(q.wiadomosci, w)
-	q.bajty += len(w.dane)
+	q.policz(len(w.dane))
 	select {
 	case q.sygnal <- struct{}{}:
 	default:
 	}
-	return true
+	q.poczekalnia.pilnujLimitow(q)
 }
 
-// nastepna czeka na wiadomość do wysłania, a po końcu ctx zwraca false.
-func (q *kolejka) nastepna(ctx context.Context) (wiadomosc, bool) {
+// policz zmienia liczbę czekających bajtów jednocześnie w kolejce, u osoby i na całym serwerze.
+func (q *kolejka) policz(bajty int) {
+	q.czeka += bajty
+	q.osoba.czeka += bajty
+	q.poczekalnia.czeka += bajty
+}
+
+// pierwsza czeka na wiadomość do wysłania, a po końcu ctx zwraca false. Po wysłaniu trzeba wywołać wyslana.
+func (q *kolejka) pierwsza(ctx context.Context) (wiadomosc, bool) {
 	for ctx.Err() == nil {
-		if w, jest := q.zdejmij(); jest {
+		if w, jest := q.podejrzyj(); jest {
 			return w, true
 		}
 		select {
@@ -69,15 +77,31 @@ func (q *kolejka) nastepna(ctx context.Context) (wiadomosc, bool) {
 	return wiadomosc{}, false
 }
 
-func (q *kolejka) zdejmij() (wiadomosc, bool) {
-	q.blokada.Lock()
-	defer q.blokada.Unlock()
+func (q *kolejka) podejrzyj() (wiadomosc, bool) {
+	q.poczekalnia.blokada.Lock()
+	defer q.poczekalnia.blokada.Unlock()
 	if len(q.wiadomosci) == 0 {
 		return wiadomosc{}, false
 	}
-	w := q.wiadomosci[0]
+	return q.wiadomosci[0], true
+}
+
+// wyslana zdejmuje pierwszą wiadomość.
+func (q *kolejka) wyslana() {
+	q.poczekalnia.blokada.Lock()
+	defer q.poczekalnia.blokada.Unlock()
+	if len(q.wiadomosci) == 0 {
+		return // w trakcie wysyłania poczekalnia rozłączyła kartę
+	}
+	q.policz(-len(q.wiadomosci[0].dane))
 	q.wiadomosci[0] = wiadomosc{} // żeby wysłana treść nie została w pamięci
 	q.wiadomosci = q.wiadomosci[1:]
-	q.bajty -= len(w.dane)
-	return w, true
+	q.odKiedy = time.Now()
+}
+
+// zamknij zwalnia miejsce i sprawia, że następne wiadomości przepadają.
+func (q *kolejka) zamknij() {
+	q.poczekalnia.blokada.Lock()
+	defer q.poczekalnia.blokada.Unlock()
+	q.poczekalnia.usun(q)
 }

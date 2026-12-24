@@ -12,8 +12,8 @@ import (
 // Ile porcji może naraz czekać na odebranie. Osobny limit osoby sprawia, że jej nieodbierające karty wstrzymują tylko
 // ją samą.
 const (
-	maksPorcji      = 16
-	maksPorcjiOsoby = 4
+	maksPorcji      = 8
+	maksPorcjiOsoby = 2
 )
 
 // miejsca to pula o stałej wielkości. Zajęte miejsce to wartość w kanale.
@@ -107,7 +107,7 @@ func (p *pokoj) ustawPorcje(k *karta) {
 		k.zawiedz("kodowanie kawałka", err)
 		return
 	}
-	k.ustaw(wiadomosc{dane: dane, porcja: true})
+	k.kolejka.dodaj(wiadomosc{dane: dane, porcja: true})
 
 	if odczyt.Dalej {
 		pierwsza.postep = odczyt.Postep

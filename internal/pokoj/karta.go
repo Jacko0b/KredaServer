@@ -45,7 +45,7 @@ func nowaKarta(ctx context.Context, przerwij context.CancelCauseFunc, polaczenie
 		polaczenie:    polaczenie,
 		pokoj:         p,
 		osoba:         o,
-		kolejka:       nowaKolejka(),
+		kolejka:       p.poczekalnia.nowaKolejka(o, przerwij),
 		doWczytania:   make(chan struct{}, 1),
 		porcjaWyslana: make(chan struct{}, 1),
 	}
@@ -53,6 +53,7 @@ func nowaKarta(ctx context.Context, przerwij context.CancelCauseFunc, polaczenie
 
 // rozmawiaj wraca, gdy połączenie jest zamknięte i nic już dla tej karty nie pracuje.
 func (k *karta) rozmawiaj() {
+	defer k.kolejka.zamknij()
 	k.pokoj.zlec(func() { k.pokoj.dodaj(k) })
 	defer k.pokoj.zlec(func() { k.pokoj.usun(k) })
 
@@ -119,13 +120,7 @@ func (k *karta) wyslij(dane []byte, err error) {
 		k.zawiedz("kodowanie wiadomości", err)
 		return
 	}
-	k.ustaw(wiadomosc{dane: dane})
-}
-
-func (k *karta) ustaw(w wiadomosc) {
-	if !k.kolejka.dodaj(w) {
-		k.przerwij(errNieOdbiera)
-	}
+	k.kolejka.dodaj(wiadomosc{dane: dane})
 }
 
 // zawiedz rozłącza kartę po błędzie serwera, żeby po powrocie poprosiła o wszystko jeszcze raz.
@@ -138,7 +133,7 @@ func (k *karta) zawiedz(co string, err error) {
 
 func (k *karta) wysylaj() {
 	for {
-		w, jest := k.kolejka.nastepna(k.ctx)
+		w, jest := k.kolejka.pierwsza(k.ctx)
 		if !jest {
 			return
 		}
@@ -146,6 +141,7 @@ func (k *karta) wysylaj() {
 			k.przerwij(err)
 			return
 		}
+		k.kolejka.wyslana()
 		if w.porcja {
 			k.porcjaWyslana <- struct{}{}
 		}

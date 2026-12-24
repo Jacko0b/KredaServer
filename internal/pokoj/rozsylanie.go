@@ -4,6 +4,7 @@
 package pokoj
 
 import (
+	"fmt"
 	"slices"
 	"uuid"
 
@@ -50,19 +51,32 @@ func (p *pokoj) oglosZapis(autor *karta, lista protokol.ListaZmian, zapis magazy
 		}}
 	}
 	autor.wyslij(protokol.KodujPotwierdzenie(lista.ID, zapis.Wersja, kolejnosc))
+	zakodowane := map[string][]byte{} // karty, które widzą te same zmiany, dostają jedną wspólną treść
 	for _, k := range p.karty {
 		if k == autor {
 			continue
 		}
 		var widoczne []protokol.WyslanaZmiana
+		var numery []byte
 		for i, skutek := range zapis.Skutki {
 			if k.widzi(skutek.Kawalki) {
 				widoczne = append(widoczne, zmiany[i])
+				numery = fmt.Append(numery, i, ",")
 			}
 		}
-		if len(widoczne) > 0 {
-			k.wyslij(protokol.KodujZmiane(zapis.Wersja, widoczne))
+		if len(widoczne) == 0 {
+			continue
 		}
+		dane, jest := zakodowane[string(numery)]
+		if !jest {
+			var err error
+			if dane, err = protokol.KodujZmiane(zapis.Wersja, widoczne); err != nil {
+				k.zawiedz("kodowanie zmiany", err)
+				continue
+			}
+			zakodowane[string(numery)] = dane
+		}
+		k.kolejka.dodaj(wiadomosc{dane: dane})
 	}
 }
 
