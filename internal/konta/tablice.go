@@ -26,9 +26,24 @@ type Przepustka struct {
 	rola    magazyn.Rola
 }
 
-// Każda wydana przepustka ma rolę, więc bez niej to tylko Przepustka{}.
-func (p Przepustka) pusta() bool {
+// Pusta mówi, że nikt nie sprawdził praw. Każda wydana przepustka ma rolę, więc bez niej to tylko Przepustka{}.
+func (p Przepustka) Pusta() bool {
 	return p.rola == ""
+}
+
+// Tablica zwraca identyfikator tablicy, na którą wpuszcza przepustka.
+func (p Przepustka) Tablica() uuid.UUID {
+	return p.tablica
+}
+
+// Konto zwraca numer konta osoby.
+func (p Przepustka) Konto() int64 {
+	return p.osoba.id
+}
+
+// Nick zwraca nazwę osoby widoczną dla innych.
+func (p Przepustka) Nick() string {
+	return p.osoba.nick
 }
 
 // Wlasciciel mówi, czy tablica należy do tej osoby.
@@ -37,7 +52,7 @@ func (p Przepustka) Wlasciciel() bool {
 }
 
 func (p Przepustka) wymagajWlasciciela() error {
-	if p.pusta() {
+	if p.Pusta() {
 		return ErrPustaPrzepustka
 	}
 	if !p.Wlasciciel() {
@@ -71,7 +86,7 @@ func (k *Konta) MojeTablice(ctx context.Context, osoba Osoba) ([]magazyn.Tablica
 
 // NazwaIRola opisuje tablicę, na którą jest przepustka.
 func (k *Konta) NazwaIRola(ctx context.Context, p Przepustka) (nazwa, rola string, err error) {
-	if p.pusta() {
+	if p.Pusta() {
 		return "", "", ErrPustaPrzepustka
 	}
 	nazwa, err = k.magazyn.NazwaTablicy(ctx, p.tablica)

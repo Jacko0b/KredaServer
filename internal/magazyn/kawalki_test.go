@@ -17,9 +17,9 @@ func TestKawalkiObrysu(t *testing.T) {
 		"po obu stronach środka":    {Obrys{-1, -1, 0, 0}, []string{"-1,-1", "-1,0", "0,-1", "0,0"}},
 		"cały ujemny kawałek":       {Obrys{-bokKawalka, 0, -1, 0}, []string{"-1,0"}},
 		"następny ujemny":           {Obrys{-bokKawalka - 1, 0, -bokKawalka, 0}, []string{"-2,0", "-1,0"}},
-		"65 kawałków":               {Obrys{0, 0, 64 * bokKawalka, 0}, []string{wszystkieKawalki}},
+		"65 kawałków":               {Obrys{0, 0, 64 * bokKawalka, 0}, []string{WszystkieKawalki}},
 	} {
-		if jest := p.obrys.kawalki(); !slices.Equal(jest, p.chce) {
+		if jest := p.obrys.Kawalki(); !slices.Equal(jest, p.chce) {
 			t.Errorf("%s: %v, a miało być %v", nazwa, jest, p.chce)
 		}
 	}

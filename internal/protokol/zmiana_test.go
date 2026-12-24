@@ -1,8 +1,8 @@
 // Testy sprawdzania danych od przeglądarki: przyjęta lista zmian i powody odrzucenia.
 //
-// protokol.CzytajZmiane(dane []byte) przyjmuje JSON listy zmian i zwraca (cokolwiek, error):
+// protokol.Czytaj(dane []byte) przyjmuje JSON wiadomości i zwraca (cokolwiek, error):
 //
-//	{"id": UUID listy, "zmiany": [
+//	{"typ": "zmiana", "id": UUID listy, "zmiany": [
 //	  {"operacja": "dodaj" | "zmien", "element": {"id": UUID, "rodzaj": "kreska", "x": int, "y": int,
 //	    "przesuniecia": [[dx, dy] | [dx, dy, nacisk]], "kolor": "#rrggbb", "grubosc": int, "krycie": 1–100}},
 //	  {"operacja": "usun", "id": UUID}]}
@@ -26,7 +26,7 @@ const (
 )
 
 func lista(zmiany ...string) []byte {
-	return []byte(`{"id":` + id + `,"zmiany":[` + strings.Join(zmiany, ",") + `]}`)
+	return []byte(`{"typ":"zmiana","id":` + id + `,"zmiany":[` + strings.Join(zmiany, ",") + `]}`)
 }
 
 // zle to dodanie poprawnej kreski z jednym podmienionym fragmentem.
@@ -53,7 +53,7 @@ func TestPoprawnaListaZmian(t *testing.T) {
 		"tysiąc punktów": lista(zle(t, przesuniecia, punkty(1000))),
 		"sam punkt":      lista(zle(t, przesuniecia, `"przesuniecia":[]`)),
 	} {
-		if _, err := protokol.CzytajZmiane(dane); err != nil {
+		if _, err := protokol.Czytaj(dane); err != nil {
 			t.Errorf("%s: %v", nazwa, err)
 		}
 	}
@@ -86,7 +86,7 @@ func TestOdrzuconaListaZmian(t *testing.T) {
 		t.Run(nazwa, func(t *testing.T) { odrzucona(t, lista(zmiana)) })
 	}
 	t.Run("to nie JSON", func(t *testing.T) { odrzucona(t, []byte("{")) })
-	t.Run("lista bez identyfikatora", func(t *testing.T) { odrzucona(t, []byte(`{"zmiany":[`+dodanie+`]}`)) })
+	t.Run("lista bez identyfikatora", func(t *testing.T) { odrzucona(t, []byte(`{"typ":"zmiana","zmiany":[`+dodanie+`]}`)) })
 }
 
 func TestBladMowiCoMaZlyTyp(t *testing.T) {
@@ -100,7 +100,7 @@ func TestBladMowiCoMaZlyTyp(t *testing.T) {
 		"element":   {lista(`{"operacja":"dodaj","element":5}`), nieObiekt},
 		"pole":      {lista(zle(t, `"grubosc":40`, `"grubosc":"40"`)), `pole "grubosc"`},
 	} {
-		if _, err := protokol.CzytajZmiane(p.dane); err == nil || !strings.Contains(err.Error(), p.chce) {
+		if _, err := protokol.Czytaj(p.dane); err == nil || !strings.Contains(err.Error(), p.chce) {
 			t.Errorf("%s: błąd %v, a miał zawierać %q", nazwa, err, p.chce)
 		}
 	}
@@ -109,7 +109,7 @@ func TestBladMowiCoMaZlyTyp(t *testing.T) {
 // Czytelny błąd to własne zdanie serwera, a nie przepisany komunikat dekodera JSON.
 func odrzucona(t *testing.T, dane []byte) {
 	t.Helper()
-	_, err := protokol.CzytajZmiane(dane)
+	_, err := protokol.Czytaj(dane)
 	if err == nil {
 		t.Fatal("lista została przyjęta")
 	}

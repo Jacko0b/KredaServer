@@ -1,5 +1,5 @@
-// Package protokol opisuje wiadomości od przeglądarki i sprawdza je, zanim trafią dalej.
-// Kształt danych i limity opisuje PROTOKOL.md.
+// Lista zmian: co dodać, zmienić i usunąć na tablicy.
+
 package protokol
 
 import (
@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"uuid"
 )
-
-const maksRozmiar = 64 << 10 // bajtów w jednej wiadomości
 
 // Operacja mówi, co zrobić z elementem.
 type Operacja string
@@ -33,11 +31,8 @@ type ListaZmian struct {
 	Zmiany []Zmiana
 }
 
-// CzytajZmiane zamienia JSON od przeglądarki na sprawdzoną listę zmian. Błąd nadaje się do pokazania nadawcy.
-func CzytajZmiane(dane []byte) (ListaZmian, error) {
-	if len(dane) > maksRozmiar {
-		return ListaZmian{}, fmt.Errorf("wiadomość jest za duża: %d bajtów, a może mieć najwyżej %d", len(dane), maksRozmiar)
-	}
+// czytajZmiane razem z błędem zwraca listę z samym identyfikatorem, jeśli udało się go odczytać.
+func czytajZmiane(dane []byte) (ListaZmian, error) {
 	var surowa struct {
 		ID     string            `json:"id"`
 		Zmiany []json.RawMessage `json:"zmiany"`
@@ -49,15 +44,14 @@ func CzytajZmiane(dane []byte) (ListaZmian, error) {
 	if err != nil {
 		return ListaZmian{}, fmt.Errorf("lista zmian: %w", err)
 	}
-	if len(surowa.Zmiany) == 0 {
-		return ListaZmian{}, errors.New("lista zmian jest pusta")
-	}
-
 	lista := ListaZmian{ID: id}
+	if len(surowa.Zmiany) == 0 {
+		return lista, errors.New("lista zmian jest pusta")
+	}
 	for i, surowaZmiana := range surowa.Zmiany {
 		zmiana, err := czytajJednaZmiane(surowaZmiana)
 		if err != nil {
-			return ListaZmian{}, fmt.Errorf("zmiana %d: %w", i+1, err)
+			return ListaZmian{ID: id}, fmt.Errorf("zmiana %d: %w", i+1, err)
 		}
 		lista.Zmiany = append(lista.Zmiany, zmiana)
 	}

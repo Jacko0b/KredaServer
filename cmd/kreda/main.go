@@ -16,6 +16,7 @@ import (
 
 	"github.com/KredaWhiteboard/KredaServer/internal/konta"
 	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
+	"github.com/KredaWhiteboard/KredaServer/internal/pokoj"
 	"github.com/KredaWhiteboard/KredaServer/internal/serwer"
 )
 
@@ -82,8 +83,9 @@ func uruchom() error {
 		}
 	}()
 
+	pokoje := pokoj.Nowe(dane)
 	adresy := wlasneAdresy(os.Getenv("KREDA_ADRESY"), port)
-	obsluga, err := serwer.Nowy(konta.Nowe(dane), os.DirFS(folderStrony), adresy)
+	obsluga, err := serwer.Nowy(konta.Nowe(dane), pokoje, os.DirFS(folderStrony), adresy)
 	if err != nil {
 		return err
 	}
@@ -104,6 +106,7 @@ func uruchom() error {
 	}
 
 	slog.Info("serwer kończy pracę")
+	pokoje.Zamknij() // Shutdown nie czeka na WebSockety
 	ctxZamkniecia, anuluj := context.WithTimeout(context.Background(), czasNaZamkniecie)
 	defer anuluj()
 	err = srv.Shutdown(ctxZamkniecia)

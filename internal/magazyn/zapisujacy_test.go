@@ -78,11 +78,11 @@ func TestOdrzuconeListy(t *testing.T) {
 func TestWersjaZPrzyszlosciCzytaKawalekOdNowa(t *testing.T) {
 	m := otworz(t, nowyFolder(t))
 	id := DodajTablice(t, m)
-	wersja, err := m.Zapisz(t.Context(), listaZKreska(id))
+	zapis, err := m.Zapisz(t.Context(), listaZKreska(id))
 	if err != nil {
 		t.Fatal(err)
 	}
-	o, err := m.CzytajKawalek(t.Context(), id, Kawalek{}, wersja+1)
+	o, err := m.CzytajKawalek(t.Context(), id, Kawalek{}, zapis.Wersja+1)
 	if err != nil || !o.OdNowa || len(o.Elementy) != 1 {
 		t.Errorf("odczyt %+v i błąd %v, a miał być cały kawałek", o, err)
 	}

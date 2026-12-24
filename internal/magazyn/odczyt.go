@@ -20,8 +20,7 @@ type Odczyt struct {
 }
 
 // CzytajKawalek zwraca różnice od podanej wersji. Zero oznacza prośbę o cały kawałek.
-// Element, który ładuje się zawsze, jest w odczycie każdego kawałka, więc kto wysyła komuś kilka kawałków naraz,
-// powinien pominąć powtórki.
+// Element, który ładuje się zawsze, jest w odczycie każdego kawałka.
 func (m *Magazyn) CzytajKawalek(ctx context.Context, tablica uuid.UUID, k Kawalek, od int64) (Odczyt, error) {
 	// Transakcja sprawia, że wersja i elementy pochodzą z tej samej chwili.
 	tx, err := m.odczyt.BeginTx(ctx, nil)
@@ -54,7 +53,7 @@ func zmienioneElementy(ctx context.Context, tx *sql.Tx, tablica uuid.UUID, k Kaw
 		SELECT e.id, e.rodzaj, e.x0, e.y0, e.x1, e.y1, e.kolejnosc, e.autor, e.wersja, e.wyglad
 		FROM kawalki k JOIN elementy e ON e.tablica = k.tablica AND e.id = k.element
 		WHERE k.tablica = ? AND k.kawalek IN (?, ?) AND k.wersja > ? AND k.odszedl IS NULL`,
-		tablica, k.String(), wszystkieKawalki, od)
+		tablica, k.String(), WszystkieKawalki, od)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +76,7 @@ func slady(ctx context.Context, tx *sql.Tx, tablica uuid.UUID, k Kawalek, od int
 	wiersze, err := tx.QueryContext(ctx, `
 		SELECT DISTINCT element FROM kawalki
 		WHERE tablica = ? AND kawalek IN (?, ?) AND wersja > ? AND odszedl IS NOT NULL`,
-		tablica, k.String(), wszystkieKawalki, od)
+		tablica, k.String(), WszystkieKawalki, od)
 	if err != nil {
 		return nil, err
 	}

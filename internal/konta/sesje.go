@@ -3,6 +3,7 @@
 package konta
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -99,7 +100,11 @@ func (k *Konta) nowaSesja(ctx context.Context, konto magazyn.Konto) (string, err
 
 // Rozpoznaj zamienia klucz z przeglądarki na osobę albo zwraca ErrBrakSesji.
 func (k *Konta) Rozpoznaj(ctx context.Context, klucz string) (Osoba, error) {
-	skrot, teraz := skrotKlucza(klucz), time.Now()
+	return k.osobaZSesji(ctx, skrotKlucza(klucz))
+}
+
+func (k *Konta) osobaZSesji(ctx context.Context, skrot []byte) (Osoba, error) {
+	teraz := time.Now()
 	sesja, err := k.magazyn.ZnajdzSesje(ctx, skrot, teraz.Add(-waznoscSesji))
 	if errors.Is(err, magazyn.ErrBrak) {
 		return Osoba{}, ErrBrakSesji
@@ -115,9 +120,14 @@ func (k *Konta) Rozpoznaj(ctx context.Context, klucz string) (Osoba, error) {
 	return Osoba{id: sesja.Konto, nick: sesja.Nick, sesja: skrot}, nil
 }
 
-// Wyloguj kończy tę sesję, przez którą osoba przyszła. Pozostałe jej sesje działają dalej.
+// Wyloguj kończy tę sesję, przez którą osoba przyszła, razem z jej kontekstami z DopokiMaPrawo. Pozostałe sesje
+// tej osoby działają dalej.
 func (k *Konta) Wyloguj(ctx context.Context, osoba Osoba) error {
-	return k.magazyn.UsunSesje(ctx, osoba.sesja)
+	if err := k.magazyn.UsunSesje(ctx, osoba.sesja); err != nil {
+		return err
+	}
+	k.przerwijObecnych(func(o Przepustka) bool { return bytes.Equal(o.osoba.sesja, osoba.sesja) })
+	return nil
 }
 
 // nowyKlucz losuje klucz sesji albo zaproszenia. W bazie zostaje tylko jego skrót.

@@ -1,0 +1,68 @@
+// Testy pozostałych wiadomości: co jest przyjmowane, a co odrzucane, i jak wygląda element wysłany do przeglądarki.
+package protokol_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"uuid"
+
+	"github.com/KredaWhiteboard/KredaServer/internal/protokol"
+)
+
+func TestPoprawneWiadomosci(t *testing.T) {
+	for dane, chce := range map[string]any{
+		`{"typ":"kursor","x":-5,"y":7}`:                              protokol.Kursor{X: -5, Y: 7},
+		`{"typ":"widok","x":1,"y":2,"szerokosc":300,"wysokosc":200}`: protokol.Widok{X: 1, Y: 2, Szerokosc: 300, Wysokosc: 200},
+		`{"typ":"kawalki","kawalki":[{"x":-1,"y":2,"wersja":3}]}`:    protokol.Kawalki{Kawalki: []protokol.Kawalek{{X: -1, Y: 2, Wersja: 3}}},
+		`{"typ":"kawalki","kawalki":[]}`:                             protokol.Kawalki{Kawalki: []protokol.Kawalek{}},
+	} {
+		if jest, err := protokol.Czytaj([]byte(dane)); err != nil || fmt.Sprint(jest) != fmt.Sprint(chce) {
+			t.Errorf("%s: %+v i błąd %v, a miało być %+v", dane, jest, err, chce)
+		}
+	}
+	punkty := strings.Replace(kreska, `"rodzaj":"kreska"`, `"typ":"punkty"`, 1)
+	if _, err := protokol.Czytaj([]byte(punkty)); err != nil {
+		t.Errorf("punkty: %v", err)
+	}
+}
+
+func TestOdrzuconeWiadomosci(t *testing.T) {
+	for nazwa, dane := range map[string]string{
+		"bez typu":            `{}`,
+		"nieznany typ":        `{"typ":"nieznany"}`,
+		"kursor za daleko":    `{"typ":"kursor","x":1000000000000,"y":0}`,
+		"kursor nie z liczb":  `{"typ":"kursor","x":"1","y":0}`,
+		"widok bez rozmiaru":  `{"typ":"widok","x":1,"y":2}`,
+		"za wielki widok":     `{"typ":"widok","x":1,"y":2,"szerokosc":300,"wysokosc":2000000}`,
+		"ujemna wersja":       `{"typ":"kawalki","kawalki":[{"x":0,"y":0,"wersja":-1}]}`,
+		"kawałek za daleko":   `{"typ":"kawalki","kawalki":[{"x":0,"y":-1000000000000,"wersja":0}]}`,
+		"za dużo kawałków":    `{"typ":"kawalki","kawalki":[` + strings.Repeat(`{"x":0,"y":0,"wersja":0},`, 200) + `{"x":0,"y":0,"wersja":0}]}`,
+		"punkty bez kreski":   `{"typ":"punkty","id":` + id + `}`,
+		"punkty bez id":       `{"typ":"punkty"}`,
+		"za duża wiadomość":   `{"typ":"kursor","x":0,"y":0,"smiec":"` + strings.Repeat("a", protokol.MaksRozmiar) + `"}`,
+		"pusta lista zmian":   `{"typ":"zmiana","id":` + id + `,"zmiany":[]}`,
+		"zmiana bez elementu": string(lista(`{"operacja":"dodaj"}`)),
+	} {
+		t.Run(nazwa, func(t *testing.T) { odrzucona(t, []byte(dane)) })
+	}
+}
+
+func TestBladListyZmianMaJejIdentyfikator(t *testing.T) {
+	wiadomosc, err := protokol.Czytaj(lista(`{"operacja":"wymaz"}`))
+	if odczytana, ok := wiadomosc.(protokol.ListaZmian); err == nil || !ok || `"`+odczytana.ID.String()+`"` != id {
+		t.Errorf("odczyt %+v i błąd %v, a miała być lista z identyfikatorem %s", wiadomosc, err, id)
+	}
+}
+
+func TestWyslanyElementMaPolaWygladuObokPozostalych(t *testing.T) {
+	element := &protokol.WyslanyElement{ID: uuid.MustParse(strings.Trim(id, `"`)), Rodzaj: "kreska", Kolejnosc: 5, Wersja: 7,
+		Wyglad: []byte(`{"x":1,"kolor":"#f76c00"}`)}
+	dane, err := protokol.KodujZmiane(7, []protokol.WyslanaZmiana{{Operacja: protokol.Dodaj, Element: element}})
+	const chce = `{"typ":"zmiana","wersja":7,"zmiany":[{"operacja":"dodaj","element":{"id":` + id +
+		`,"rodzaj":"kreska","kolejnosc":5,"wersja":7,"x":1,"kolor":"#f76c00"}}]}`
+	if err != nil || !json.Valid(dane) || string(dane) != chce {
+		t.Errorf("błąd %v i\n%s\na miało być\n%s", err, dane, chce)
+	}
+}

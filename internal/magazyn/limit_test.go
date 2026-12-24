@@ -28,10 +28,11 @@ func dodanieDuzych(tablica uuid.UUID, ile int) Lista {
 func zapiszListy(t *testing.T, m *Magazyn, listy ...Lista) (wersja int64) {
 	t.Helper()
 	for _, l := range listy {
-		var err error
-		if wersja, err = m.Zapisz(t.Context(), l); err != nil {
+		zapis, err := m.Zapisz(t.Context(), l)
+		if err != nil {
 			t.Fatal(err)
 		}
+		wersja = zapis.Wersja
 	}
 	return wersja
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/KredaWhiteboard/KredaServer/internal/konta"
+	"github.com/KredaWhiteboard/KredaServer/internal/pokoj"
 )
 
 const (
@@ -20,17 +21,18 @@ const (
 
 type api struct {
 	konta  *konta.Konta
+	pokoje *pokoj.Pokoje
 	strona strona
 }
 
-// Nowy zwraca API razem ze stroną z folderu zbudowanego klienta. Zmiany przyjmuje tylko ze stron
+// Nowy zwraca API razem ze stroną z folderu zbudowanego klienta. Zmiany i WebSocket przyjmuje tylko ze stron
 // otwartych pod jednym z własnych adresów, np. "http://localhost:8080".
-func Nowy(k *konta.Konta, folderStrony fs.FS, wlasneAdresy []string) (http.Handler, error) {
+func Nowy(k *konta.Konta, pokoje *pokoj.Pokoje, folderStrony fs.FS, wlasneAdresy []string) (http.Handler, error) {
 	klient, err := wczytajStrone(folderStrony)
 	if err != nil {
 		return nil, fmt.Errorf("folder strony: %w", err)
 	}
-	mux, err := zarejestruj(api{konta: k, strona: klient}.adresy())
+	mux, err := zarejestruj(api{konta: k, pokoje: pokoje, strona: klient}.adresy())
 	if err != nil {
 		return nil, err
 	}
