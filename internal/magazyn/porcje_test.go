@@ -14,9 +14,11 @@ import (
 	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
 )
 
+const cwiercPorcji = 128 << 10 // bajtów wyglądu
+
 func ciezki() magazyn.Element {
 	e := element(100, 100, 200, 200)
-	e.Wyglad = json.RawMessage(`"` + strings.Repeat("a", 128<<10) + `"`) // ćwierć porcji
+	e.Wyglad = json.RawMessage(`"` + strings.Repeat("a", cwiercPorcji) + `"`)
 	return e
 }
 
@@ -32,14 +34,19 @@ func (b tablica) zapiszCiezkie(ile int) (elementy []magazyn.Element) {
 	return elementy
 }
 
+// porcja sprawdza też, że odczyt skończył się na elemencie, który wypełnił porcję.
 func (b tablica) porcja(p magazyn.Postep) magazyn.Odczyt {
 	b.t.Helper()
 	o, err := b.m.CzytajKawalek(b.t.Context(), b.id, magazyn.Kawalek{}, p)
 	if err != nil {
 		b.t.Fatal(err)
 	}
-	if ile := len(o.Elementy); ile > 4 {
-		b.t.Fatalf("porcja ma %d elementów, czyli więcej, niż się mieści", ile)
+	przedOstatnim := 0
+	for _, e := range o.Elementy[:max(len(o.Elementy)-1, 0)] {
+		przedOstatnim += len(e.Wyglad)
+	}
+	if przedOstatnim >= 4*cwiercPorcji {
+		b.t.Fatalf("porcja miała już %d B, a doszedł do niej następny element", przedOstatnim)
 	}
 	return o
 }
