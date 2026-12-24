@@ -32,7 +32,10 @@ func (b BladPola) Error() string {
 
 // ZalozKonto dodaje osobę bez zaproszenia. Od razu może się zalogować, ale nie jest na żadnej tablicy.
 func (k *Konta) ZalozKonto(ctx context.Context, nick, haslo string) error {
-	skrot, err := k.skrotNowegoKonta(ctx, nick, haslo)
+	if err := sprawdzNoweDane(nick, haslo); err != nil {
+		return err
+	}
+	skrot, err := k.hasla.nowySkrot(ctx, haslo)
 	if err != nil {
 		return err
 	}
@@ -40,16 +43,36 @@ func (k *Konta) ZalozKonto(ctx context.Context, nick, haslo string) error {
 }
 
 // ZalozKontoZZaproszenia dodaje osobę, wpuszcza ją na tablicę z zaproszenia i zwraca identyfikator tablicy oraz klucz
-// nowej sesji. Zaproszenie sprawdza najpierw: bez ważnego nikt nie pyta o nicki i nie zajmuje procesora hasłami.
+// nowej sesji. Zaproszenie sprawdza najpierw: bez ważnego nikt nie pyta o nicki i nie staje w kolejce.
 func (k *Konta) ZalozKontoZZaproszenia(ctx context.Context, zaproszenie, nick, haslo string) (tablica uuid.UUID, sesja string, err error) {
 	skrotZaproszenia := skrotKlucza(zaproszenie)
-	if err := k.magazyn.SprawdzZaproszenie(ctx, skrotZaproszenia, time.Now()); err != nil {
-		return uuid.UUID{}, "", bladZaproszenia(err)
+	if err := k.sprawdzZaproszenie(ctx, skrotZaproszenia); err != nil {
+		return uuid.UUID{}, "", err
 	}
-	skrot, err := k.skrotNowegoKonta(ctx, nick, haslo)
+	if err := sprawdzNoweDane(nick, haslo); err != nil {
+		return uuid.UUID{}, "", err
+	}
+	if err := k.zakladanie.zajmij(ctx); err != nil {
+		return uuid.UUID{}, "", err
+	}
+	defer k.zakladanie.zwolnij()
+	return k.zalozKontoPoKolei(ctx, skrotZaproszenia, nick, haslo)
+}
+
+// zalozKontoPoKolei działa dla jednej osoby naraz. Liczy skrót hasła dopiero wtedy, gdy konto może powstać, i każdy
+// policzony skrót zajmuje miejsce w zaproszeniu. Zaproszenie ogranicza więc także liczbę skrótów.
+func (k *Konta) zalozKontoPoKolei(ctx context.Context, skrotZaproszenia []byte, nick, haslo string) (tablica uuid.UUID, sesja string, err error) {
+	if err := k.sprawdzZaproszenie(ctx, skrotZaproszenia); err != nil { // mogło się zużyć w trakcie czekania
+		return uuid.UUID{}, "", err
+	}
+	if err := k.sprawdzWolnyNick(ctx, nick); err != nil {
+		return uuid.UUID{}, "", err
+	}
+	skrot, err := k.hasla.nowySkrot(ctx, haslo)
 	if err != nil {
 		return uuid.UUID{}, "", err
 	}
+	ctx = context.WithoutCancel(ctx) // rozłączenie nie oddaje miejsca, na które policzono już skrót
 	konto, tablica, err := k.magazyn.DodajKontoZZaproszenia(ctx, skrotZaproszenia, nick, nickMaly(nick), skrot, time.Now())
 	if err != nil {
 		return uuid.UUID{}, "", bladNicku(bladZaproszenia(err))
@@ -58,11 +81,22 @@ func (k *Konta) ZalozKontoZZaproszenia(ctx context.Context, zaproszenie, nick, h
 	return tablica, sesja, err
 }
 
-func (k *Konta) skrotNowegoKonta(ctx context.Context, nick, haslo string) ([]byte, error) {
+func sprawdzNoweDane(nick, haslo string) error {
 	if !dozwolonyNick.MatchString(nick) {
-		return nil, errZlyNick
+		return errZlyNick
 	}
-	return k.hasla.nowySkrot(ctx, haslo)
+	return sprawdzNoweHaslo(haslo)
+}
+
+func (k *Konta) sprawdzWolnyNick(ctx context.Context, nick string) error {
+	_, err := k.magazyn.ZnajdzKonto(ctx, nickMaly(nick))
+	if errors.Is(err, magazyn.ErrBrak) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return errZajetyNick
 }
 
 func bladNicku(err error) error {
@@ -74,6 +108,9 @@ func bladNicku(err error) error {
 
 // ZmienHaslo ustawia nowe hasło i kończy wszystkie sesje tej osoby.
 func (k *Konta) ZmienHaslo(ctx context.Context, nick, haslo string) error {
+	if err := sprawdzNoweHaslo(haslo); err != nil {
+		return err
+	}
 	skrot, err := k.hasla.nowySkrot(ctx, haslo)
 	if err != nil {
 		return err

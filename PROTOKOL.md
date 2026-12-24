@@ -75,7 +75,9 @@ wysyła części adresu po `#`, więc klucz trafia do serwera tylko w treści ż
   zerwanym połączeniu konto może już istnieć. Ponowienie da wtedy 404 (nie ma wolnych miejsc) albo 422 (zajęty nick).
   Osoba jest już na tablicy i wystarczy, że się zaloguje.
 - Gdy trzeba poprawić nick lub hasło, `POST /api/konta` odpowiada 422 i `{"pole", "powod"}`: `pole` to `"nick"` albo
-  `"haslo"`, a `powod` to zdanie dla użytkownika. Zaproszenie jest sprawdzane wcześniej.
+  `"haslo"`, a `powod` to zdanie dla użytkownika. Zaproszenie jest sprawdzane wcześniej. Taka odpowiedź nie zajmuje miejsca.
+- Konta z zaproszeń powstają po kolei, jedno naraz na całym serwerze. Rozłączenie w trakcie czekania kończy żądanie, ale gdy
+  serwer liczy już skrót hasła, konto powstaje i zajmuje miejsce mimo rozłączenia.
 - Usunięta osoba od razu dostaje 404, jakby tablicy nie było. Może wrócić tylko z zaproszeniem, więc jeśli zna czynny link,
   trzeba go cofnąć.
 

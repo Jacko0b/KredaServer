@@ -60,6 +60,10 @@ func (k *Konta) Dolacz(ctx context.Context, osoba Osoba, zaproszenie string) (uu
 	return tablica, bladZaproszenia(err)
 }
 
+func (k *Konta) sprawdzZaproszenie(ctx context.Context, skrot []byte) error {
+	return bladZaproszenia(k.magazyn.SprawdzZaproszenie(ctx, skrot, time.Now()))
+}
+
 func bladZaproszenia(err error) error {
 	if errors.Is(err, magazyn.ErrBrak) {
 		return ErrZaproszenie
