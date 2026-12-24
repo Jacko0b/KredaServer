@@ -80,16 +80,8 @@ func TestTylkoWlascicielZarzadzaTablica(t *testing.T) {
 func TestUsuniecieKonczyKontekstTylkoTejOsoby(t *testing.T) {
 	k := noweKonta(t)
 	wlasciciel, czlonek := tablicaZCzlonkiem(t, k)
-	ctxWlasciciela, wyszedl, err := k.DopokiMaPrawo(t.Context(), wlasciciel)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer wyszedl()
-	ctxCzlonka, wyszedlCzlonek, err := k.DopokiMaPrawo(t.Context(), czlonek)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer wyszedlCzlonek()
+	ctxWlasciciela, _ := dopokiMaPrawo(t, k, wlasciciel)
+	ctxCzlonka, _ := dopokiMaPrawo(t, k, czlonek)
 
 	if err := k.UsunCzlonka(t.Context(), wlasciciel, wlasciciel.osoba.id); !errors.Is(err, ErrWlascicielZostaje) {
 		t.Errorf("usunięcie właściciela: %v", err)

@@ -71,8 +71,9 @@ func Nowe(m *magazyn.Magazyn) *Pokoje {
 }
 
 // Rozmawiaj prowadzi rozmowę z jedną kartą przeglądarki i wraca po zamknięciu połączenia. Koniec ctx oznacza,
-// że osoba straciła prawo do tablicy.
-func (p *Pokoje) Rozmawiaj(ctx context.Context, przepustka konta.Przepustka, polaczenie Polaczenie) {
+// że osoba straciła prawo do tablicy, chyba że ma inną przyczynę niż context.Canceled. Pokój woła odezwalaSie po każdej
+// wiadomości od osoby.
+func (p *Pokoje) Rozmawiaj(ctx context.Context, przepustka konta.Przepustka, polaczenie Polaczenie, odezwalaSie func()) {
 	polaczenie.SetReadLimit(protokol.MaksRozmiar)
 	ctx, przerwij := context.WithCancelCause(ctx)
 	defer przerwij(nil)
@@ -88,7 +89,7 @@ func (p *Pokoje) Rozmawiaj(ctx context.Context, przepustka konta.Przepustka, pol
 	defer p.wyjdz(przepustka, pok)
 	defer context.AfterFunc(p.koniec, func() { przerwij(errSerwerKonczy) })()
 
-	nowaKarta(ctx, przerwij, polaczenie.Conn, pok.pokoj, o).rozmawiaj()
+	nowaKarta(ctx, przerwij, polaczenie.Conn, pok.pokoj, o).rozmawiaj(odezwalaSie)
 }
 
 // Zamknij kończy wszystkie rozmowy i czeka, aż listy zmian, które serwer już odebrał, będą w bazie. Po końcu ctx

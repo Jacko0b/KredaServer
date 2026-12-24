@@ -36,48 +36,67 @@ func (p *pokoj) oglosOsoby() {
 
 // oglosZapis potwierdza listę autorowi, a innym kartom przekazuje te zmiany, które dotyczą oglądanych kawałków.
 func (p *pokoj) oglosZapis(autor *karta, lista protokol.ListaZmian, zapis magazyn.Zapis) {
-	zmiany := make([]protokol.WyslanaZmiana, len(zapis.Skutki)) // przy powtórzonej liście nie ma skutków ani zmian
-	kolejnosc := map[uuid.UUID]int64{}
-	for i, skutek := range zapis.Skutki {
-		zmiana := lista.Zmiany[i]
-		if zmiana.Operacja == protokol.Usun {
-			zmiany[i] = protokol.WyslanaZmiana{Operacja: protokol.Usun, ID: zmiana.Element.ID}
-			continue
-		}
-		kolejnosc[zmiana.Element.ID] = skutek.Kolejnosc
-		zmiany[i] = protokol.WyslanaZmiana{Operacja: zmiana.Operacja, Element: &protokol.WyslanyElement{
-			ID: zmiana.Element.ID, Rodzaj: zmiana.Element.Rodzaj, Kolejnosc: skutek.Kolejnosc, Wersja: zapis.Wersja,
-			Wyglad: zmiana.Element.Wyglad,
-		}}
-	}
-	autor.wyslij(protokol.KodujPotwierdzenie(lista.ID, zapis.Wersja, kolejnosc))
+	autor.wyslij(protokol.KodujPotwierdzenie(lista.ID, zapis.Wersja, kolejnoscElementow(lista, zapis)))
+
+	zmiany := zapisaneZmiany(lista, zapis)
 	zakodowane := map[string][]byte{} // karty, które widzą te same zmiany, dostają jedną wspólną treść
 	for _, k := range p.karty {
-		if k == autor {
+		widoczne, numery := k.widoczneZmiany(zmiany, zapis.Skutki)
+		if k == autor || len(widoczne) == 0 {
 			continue
 		}
-		var widoczne []protokol.WyslanaZmiana
-		var numery []byte
-		for i, skutek := range zapis.Skutki {
-			if k.widzi(skutek.Kawalki) {
-				widoczne = append(widoczne, zmiany[i])
-				numery = fmt.Append(numery, i, ",")
-			}
-		}
-		if len(widoczne) == 0 {
-			continue
-		}
-		dane, jest := zakodowane[string(numery)]
+		dane, jest := zakodowane[numery]
 		if !jest {
 			var err error
 			if dane, err = protokol.KodujZmiane(zapis.Wersja, widoczne); err != nil {
 				k.zawiedz("kodowanie zmiany", err)
 				continue
 			}
-			zakodowane[string(numery)] = dane
+			zakodowane[numery] = dane
 		}
 		k.kolejka.dodaj(wiadomosc{dane: dane})
 	}
+}
+
+// kolejnoscElementow podaje miejsce dodanych i zmienionych elementów. Lista wysłana ponownie nie ma skutków, więc wynik
+// jest pusty.
+func kolejnoscElementow(lista protokol.ListaZmian, zapis magazyn.Zapis) map[uuid.UUID]int64 {
+	kolejnosc := map[uuid.UUID]int64{}
+	for i, skutek := range zapis.Skutki {
+		if zmiana := lista.Zmiany[i]; zmiana.Operacja != protokol.Usun {
+			kolejnosc[zmiana.Element.ID] = skutek.Kolejnosc
+		}
+	}
+	return kolejnosc
+}
+
+// zapisaneZmiany składa zmiany dla innych kart, po jednej na każdy skutek zapisu.
+func zapisaneZmiany(lista protokol.ListaZmian, zapis magazyn.Zapis) []protokol.WyslanaZmiana {
+	zmiany := make([]protokol.WyslanaZmiana, len(zapis.Skutki))
+	for i, skutek := range zapis.Skutki {
+		zmiana := lista.Zmiany[i]
+		if zmiana.Operacja == protokol.Usun {
+			zmiany[i] = protokol.WyslanaZmiana{Operacja: protokol.Usun, ID: zmiana.Element.ID}
+			continue
+		}
+		zmiany[i] = protokol.WyslanaZmiana{Operacja: zmiana.Operacja, Element: &protokol.WyslanyElement{
+			ID: zmiana.Element.ID, Rodzaj: zmiana.Element.Rodzaj, Kolejnosc: skutek.Kolejnosc, Wersja: zapis.Wersja,
+			Wyglad: zmiana.Element.Wyglad,
+		}}
+	}
+	return zmiany
+}
+
+// widoczneZmiany wybiera zmiany z oglądanych kawałków. Numery wybranych są takie same u kart, które widzą to samo.
+func (k *karta) widoczneZmiany(zmiany []protokol.WyslanaZmiana, skutki []magazyn.Skutek) (widoczne []protokol.WyslanaZmiana, numery string) {
+	var wybrane []byte
+	for i, skutek := range skutki {
+		if k.widzi(skutek.Kawalki) {
+			widoczne = append(widoczne, zmiany[i])
+			wybrane = fmt.Append(wybrane, i, ",")
+		}
+	}
+	return widoczne, string(wybrane)
 }
 
 func (p *pokoj) przekazPunkty(autor *karta, w protokol.Punkty) {

@@ -16,16 +16,16 @@ const (
 	maksPorcjiOsoby = 2
 )
 
-// miejsca to pula o stałej wielkości. Zajęte miejsce to wartość w kanale.
+// miejsca to kanał o pojemności równej liczbie miejsc.
 type miejsca chan struct{}
 
-// zajmij czeka na wolne miejsce, a po końcu ctx zwraca false.
-func (m miejsca) zajmij(ctx context.Context) bool {
+// zajmij czeka na wolne miejsce, dopóki rozmowa trwa.
+func (m miejsca) zajmij(ctx context.Context) error {
 	select {
 	case m <- struct{}{}:
-		return true
+		return nil
 	case <-ctx.Done():
-		return false
+		return ctx.Err()
 	}
 }
 
@@ -53,11 +53,11 @@ func (k *karta) wczytuj() {
 
 // wyslijPorcje zajmuje miejsca od przeczytania porcji z bazy do jej wysłania.
 func (k *karta) wyslijPorcje() {
-	if !k.osoba.porcje.zajmij(k.ctx) {
+	if k.osoba.porcje.zajmij(k.ctx) != nil {
 		return
 	}
 	defer k.osoba.porcje.zwolnij()
-	if !k.pokoj.porcje.zajmij(k.ctx) {
+	if k.pokoj.porcje.zajmij(k.ctx) != nil {
 		return
 	}
 	defer k.pokoj.porcje.zwolnij()
@@ -71,12 +71,12 @@ func (k *karta) wyslijPorcje() {
 // pokazuj najpierw zapisuje kartę na zmiany wszystkich kawałków, a dopiero potem zaczyna je czytać. Nowa prośba
 // zastępuje poprzednią, więc kawałków, na które karta już nie patrzy, nikt nie wczytuje.
 func (p *pokoj) pokazuj(k *karta, w protokol.Kawalki) {
-	k.oglada = map[string]bool{}
+	// Kto nie patrzy na żaden kawałek, nie dostaje też zmian elementów, które należą do wszystkich.
+	k.oglada = map[string]bool{magazyn.WszystkieKawalki: len(w.Kawalki) > 0}
 	k.prosby = nil
 	for _, prosi := range w.Kawalki {
 		kawalek := magazyn.Kawalek{X: prosi.X, Y: prosi.Y}
 		k.oglada[kawalek.String()] = true
-		k.oglada[magazyn.WszystkieKawalki] = true
 		k.prosby = append(k.prosby, prosba{kawalek: kawalek, postep: magazyn.Postep{Od: prosi.Wersja}})
 	}
 	k.poprosOPorcje()

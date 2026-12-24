@@ -4,6 +4,9 @@ package konta
 
 import (
 	"context"
+	"errors"
+	"log/slog"
+	"sync/atomic"
 	"time"
 )
 
@@ -11,34 +14,45 @@ import (
 // komenda albo upływ czasu: nowego hasła i wygaśnięcia sesji.
 const coIleSprawdzac = 20 * time.Second
 
-// obecnosc to jedna otwarta tablica jednej osoby.
-type obecnosc struct {
-	przepustka Przepustka
-	przerwij   context.CancelFunc
+// Obecnosc to jedna otwarta tablica jednej osoby.
+type Obecnosc struct {
+	przepustka  Przepustka
+	przerwij    context.CancelCauseFunc
+	odezwalaSie atomic.Bool // od ostatniego sprawdzenia
+}
+
+// OdezwalaSie mówi, że osoba używa tablicy, więc jej sesja ma trwać. Nie pyta bazy, więc można wołać ją często.
+func (o *Obecnosc) OdezwalaSie() {
+	o.odezwalaSie.Store(true)
+}
+
+// Wyszla trzeba wywołać, gdy osoba zamyka tablicę.
+func (o *Obecnosc) Wyszla() {
+	o.przerwij(nil)
 }
 
 // DopokiMaPrawo zwraca kontekst, który kończy się, gdy ta osoba zostanie usunięta z tablicy albo skończy się jej sesja.
-// Gdy osoba wychodzi sama, trzeba wywołać zwróconą funkcję.
-func (k *Konta) DopokiMaPrawo(ctx context.Context, p Przepustka) (context.Context, context.CancelFunc, error) {
+// Przyczyną jest wtedy context.Canceled. Każda inna to błąd serwera, po którym osoba może nadal mieć prawo.
+func (k *Konta) DopokiMaPrawo(ctx context.Context, p Przepustka) (context.Context, *Obecnosc, error) {
 	if p.Pusta() {
 		return nil, nil, ErrPustaPrzepustka
 	}
-	ctx, przerwij := context.WithCancel(ctx)
-	o := &obecnosc{przepustka: p, przerwij: przerwij}
+	ctx, przerwij := context.WithCancelCause(ctx)
+	o := &Obecnosc{przepustka: p, przerwij: przerwij}
 	k.obecni.Store(o, nil)
 	context.AfterFunc(ctx, func() { k.obecni.Delete(o) })
 
 	// Dopiero teraz, bo utrata prawa między wydaniem przepustki a wpisem do obecnych nikogo by nie przerwała.
-	if err := k.sprawdzPonownie(ctx, p); err != nil {
-		przerwij()
+	if err := k.sprawdzPonownie(ctx, o); err != nil {
+		przerwij(err)
 		return nil, nil, err
 	}
 	go k.pilnuj(ctx, o)
-	return ctx, przerwij, nil
+	return ctx, o, nil
 }
 
 // pilnuj kończy kontekst także po błędzie bazy, bo wtedy nie wiadomo, czy osoba ma jeszcze prawo.
-func (k *Konta) pilnuj(ctx context.Context, o *obecnosc) {
+func (k *Konta) pilnuj(ctx context.Context, o *Obecnosc) {
 	zegar := time.NewTicker(coIleSprawdzac)
 	defer zegar.Stop()
 	for {
@@ -46,26 +60,39 @@ func (k *Konta) pilnuj(ctx context.Context, o *obecnosc) {
 		case <-ctx.Done():
 			return
 		case <-zegar.C:
-			if k.sprawdzPonownie(ctx, o.przepustka) != nil {
-				o.przerwij()
+			err := k.sprawdzPonownie(ctx, o)
+			switch {
+			case err == nil:
+			case errors.Is(err, ErrBrakSesji), errors.Is(err, ErrBrakTablicy):
+				o.przerwij(nil)
+			case ctx.Err() == nil: // po wyjściu osoby przerwane zapytanie jest zwyczajne
+				slog.Error("sprawdzanie prawa do otwartej tablicy", "blad", err)
+				o.przerwij(err)
 			}
 		}
 	}
 }
 
-func (k *Konta) sprawdzPonownie(ctx context.Context, p Przepustka) error {
-	osoba, err := k.osobaZSesji(ctx, p.osoba.sesja)
+// sprawdzPonownie samo nie jest użyciem sesji, bo inaczej zapomniana karta przedłużałaby ją bez końca.
+func (k *Konta) sprawdzPonownie(ctx context.Context, o *Obecnosc) error {
+	osoba := o.przepustka.osoba
+	sesja, err := k.waznaSesja(ctx, osoba.sesja)
 	if err != nil {
 		return err
 	}
-	_, err = k.WydajPrzepustke(ctx, osoba, p.tablica)
-	return err
+	if _, err := k.WydajPrzepustke(ctx, osoba, o.przepustka.tablica); err != nil {
+		return err
+	}
+	if o.odezwalaSie.Swap(false) {
+		return k.odnotujUzycie(ctx, osoba.sesja, sesja.Uzyto)
+	}
+	return nil
 }
 
 func (k *Konta) przerwijObecnych(dotyczy func(Przepustka) bool) {
 	for wpis := range k.obecni.Range {
-		if o := wpis.(*obecnosc); dotyczy(o.przepustka) {
-			o.przerwij()
+		if o := wpis.(*Obecnosc); dotyczy(o.przepustka) {
+			o.przerwij(nil)
 		}
 	}
 }

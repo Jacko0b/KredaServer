@@ -54,7 +54,7 @@ func nowaKarta(ctx context.Context, przerwij context.CancelCauseFunc, polaczenie
 }
 
 // rozmawiaj wraca, gdy połączenie jest zamknięte i nic już dla tej karty nie pracuje.
-func (k *karta) rozmawiaj() {
+func (k *karta) rozmawiaj(odezwalaSie func()) {
 	defer k.kolejka.zamknij()
 	k.pokoj.zlec(func() { k.pokoj.dodaj(k) })
 	defer k.pokoj.zlec(func() { k.pokoj.usun(k) })
@@ -68,12 +68,12 @@ func (k *karta) rozmawiaj() {
 		<-k.ctx.Done()
 		zegnaj(k.ctx, k.polaczenie)
 	})
-	k.czytaj()
+	k.czytaj(odezwalaSie)
 }
 
 // czytaj po końcu rozmowy nadal odbiera, ale już pomija wiadomości: przeglądarka musi odpowiedzieć na pożegnanie.
 // Kończy się dopiero z połączeniem.
-func (k *karta) czytaj() {
+func (k *karta) czytaj(odezwalaSie func()) {
 	for {
 		_, dane, err := k.polaczenie.Read(context.WithoutCancel(k.ctx))
 		if err != nil {
@@ -87,6 +87,7 @@ func (k *karta) czytaj() {
 			k.przerwij(errZaCzesto)
 			continue
 		}
+		odezwalaSie()
 		k.obsluz(dane)
 	}
 }

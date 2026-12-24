@@ -29,12 +29,20 @@ var (
 	errMilczy       = rozlaczenie{websocket.StatusTryAgainLater, "brak odpowiedzi na sprawdzenie połączenia"}
 )
 
-// zegnaj zamyka połączenie z kodem, który wynika z przyczyny końca ctx. Kontekst z pakietu konta kończy się bez podania
-// przyczyny i oznacza utratę prawa. Gdy połączenie zerwała przeglądarka, kod i tak do niej nie dotrze.
+// zegnaj zamyka połączenie z kodem, który wynika z przyczyny końca ctx. Gdy połączenie zerwała przeglądarka, kod i tak
+// do niej nie dotrze.
 func zegnaj(ctx context.Context, polaczenie *websocket.Conn) {
-	powod, znany := errors.AsType[rozlaczenie](context.Cause(ctx))
-	if !znany {
-		powod = errBrakPrawa
-	}
+	powod := powodKonca(context.Cause(ctx))
 	_ = polaczenie.Close(powod.kod, powod.opis) // połączenie jest zamknięte także po błędzie
+}
+
+// powodKonca rozróżnia też końce z pakietu konta: utrata prawa ma przyczynę context.Canceled, a błąd bazy każdą inną.
+func powodKonca(przyczyna error) rozlaczenie {
+	if powod, znany := errors.AsType[rozlaczenie](przyczyna); znany {
+		return powod
+	}
+	if errors.Is(przyczyna, context.Canceled) {
+		return errBrakPrawa
+	}
+	return errBladSerwera
 }

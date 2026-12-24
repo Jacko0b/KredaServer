@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	// maksPorcji ogranicza pamięć, bo porcja czeka w niej, aż przeglądarka ją odbierze. Zwykły kawałek mieści się w jednej.
-	maksPorcji = 512 << 10 // bajtów
+	// rozmiarPorcji ogranicza pamięć, bo porcja czeka w niej, aż przeglądarka ją odbierze. Zwykły kawałek mieści się w jednej.
+	rozmiarPorcji = 512 << 10 // bajtów
 
 	// Przybliżony rozmiar tego, co przeglądarka dostanie poza wyglądem: pól elementu i identyfikatora ze śladu.
 	rozmiarPol   = 128
@@ -102,7 +102,7 @@ func czytajPorcje(ctx context.Context, tx *sql.Tx, tablica uuid.UUID, k Kawalek,
 		}
 		// Element i jego ślad muszą trafić do tej samej porcji, bo następna zaczyna się za nim.
 		if id := e.ID.String(); id != p.po {
-			if bajty >= maksPorcji {
+			if bajty >= rozmiarPorcji {
 				o.Dalej, o.Postep = true, p
 				return o, nil
 			}

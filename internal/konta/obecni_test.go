@@ -1,29 +1,34 @@
-// Testy końca prawa do otwartej tablicy: wylogowanie działa od razu, a zmiana hasła w osobnej komendzie po chwili.
+// Testy końca prawa do otwartej tablicy: wylogowanie działa od razu, a zmiana hasła w osobnej komendzie,
+// wygaśnięcie sesji i błąd bazy po chwili.
 
 package konta
 
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
 )
 
-func dopokiMaPrawo(t *testing.T, k *Konta, p Przepustka) context.Context {
+func dopokiMaPrawo(t *testing.T, k *Konta, p Przepustka) (context.Context, *Obecnosc) {
 	t.Helper()
-	ctx, wyszedl, err := k.DopokiMaPrawo(t.Context(), p)
+	ctx, obecnosc, err := k.DopokiMaPrawo(t.Context(), p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(wyszedl)
-	return ctx
+	t.Cleanup(obecnosc.Wyszla)
+	return ctx, obecnosc
 }
 
 func TestWylogowanieKonczyKontekstyTylkoTejSesji(t *testing.T) {
 	k := noweKonta(t)
 	wlasciciel, czlonek := tablicaZCzlonkiem(t, k)
-	ctxWlasciciela, ctxCzlonka := dopokiMaPrawo(t, k, wlasciciel), dopokiMaPrawo(t, k, czlonek)
+	ctxWlasciciela, _ := dopokiMaPrawo(t, k, wlasciciel)
+	ctxCzlonka, _ := dopokiMaPrawo(t, k, czlonek)
 
 	if err := k.Wyloguj(t.Context(), czlonek.osoba); err != nil {
 		t.Fatal(err)
@@ -40,7 +45,8 @@ func TestZmianaHaslaPozaSerweremKonczyKontekst(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		k := noweKonta(t)
 		wlasciciel, czlonek := tablicaZCzlonkiem(t, k)
-		ctxWlasciciela, ctxCzlonka := dopokiMaPrawo(t, k, wlasciciel), dopokiMaPrawo(t, k, czlonek)
+		ctxWlasciciela, _ := dopokiMaPrawo(t, k, wlasciciel)
+		ctxCzlonka, _ := dopokiMaPrawo(t, k, czlonek)
 
 		// Komenda "kreda haslo" to inny proces, więc zmienia tylko bazę.
 		if err := k.magazyn.ZmienHaslo(t.Context(), czlonek.Nick(), []byte("nowy skrót")); err != nil {
@@ -49,6 +55,55 @@ func TestZmianaHaslaPozaSerweremKonczyKontekst(t *testing.T) {
 		time.Sleep(coIleSprawdzac + time.Second)
 		if ctxCzlonka.Err() == nil || ctxWlasciciela.Err() != nil {
 			t.Errorf("po zmianie hasła członka: członek %v, właściciel %v", ctxCzlonka.Err(), ctxWlasciciela.Err())
+		}
+	})
+}
+
+func TestSesjaWygasaTylkoBezczynnejKarcie(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		k := noweKonta(t)
+		wlasciciel, czlonek := tablicaZCzlonkiem(t, k)
+		ctxCzynnej, czynna := dopokiMaPrawo(t, k, wlasciciel)
+		ctxBezczynnej, _ := dopokiMaPrawo(t, k, czlonek)
+
+		// Obie sesje były ostatnio używane tak dawno, że zaraz wygasną.
+		zostalo := 2 * coIleSprawdzac
+		for _, p := range []Przepustka{wlasciciel, czlonek} {
+			if err := k.magazyn.OdnotujUzycie(t.Context(), p.osoba.sesja, time.Now().Add(zostalo-waznoscSesji)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		czynna.OdezwalaSie()
+		time.Sleep(coIleSprawdzac + time.Second)
+		if ctxBezczynnej.Err() != nil {
+			t.Error("sesja bezczynnej karty skończyła się przed czasem")
+		}
+		time.Sleep(zostalo)
+		if przyczyna := context.Cause(ctxBezczynnej); !errors.Is(przyczyna, context.Canceled) {
+			t.Errorf("bezczynna karta po czasie ważności sesji: przyczyna %v", przyczyna)
+		}
+		if ctxCzynnej.Err() != nil {
+			t.Error("karta, która się odezwała, straciła sesję")
+		}
+	})
+}
+
+func TestBladBazyKonczyKontekstZInnaPrzyczyna(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, err := magazyn.Otworz(t.Context(), filepath.Join(t.TempDir(), "dane"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		k := Nowe(m)
+		wlasciciel, _ := tablicaZCzlonkiem(t, k)
+		ctx, _ := dopokiMaPrawo(t, k, wlasciciel)
+
+		if err := m.Zamknij(); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(coIleSprawdzac + time.Second)
+		if przyczyna := context.Cause(ctx); przyczyna == nil || errors.Is(przyczyna, context.Canceled) {
+			t.Errorf("po błędzie bazy przyczyna %v wygląda jak trwające prawo albo jego utrata", przyczyna)
 		}
 	})
 }

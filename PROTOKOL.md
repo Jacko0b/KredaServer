@@ -48,7 +48,9 @@ a inna daje 400.
   i czekać razem. Nicki, których nie może mieć żadne konto, zawsze liczą się razem.
 - Ciasteczko `__Host-kreda` ma `Secure`, `HttpOnly`, `SameSite=Lax` i `Path=/`. Chromium przyjmuje je także na
   `http://localhost`.
-- O ważności sesji decyduje serwer: kończy się po 14 dniach bez użycia, po wylogowaniu i po zmianie hasła.
+- O ważności sesji decyduje serwer: kończy się po 14 dniach bez użycia, po wylogowaniu i po zmianie hasła. Użyciem jest każde
+  żądanie zalogowanej osoby, także wejście do rozmowy na żywo, i każda jej wiadomość w tej rozmowie. Sama otwarta karta
+  i odpowiedzi na ping nim nie są. Czas użycia serwer zapisuje z dokładnością do godziny.
 
 ## Zaproszenia i członkowie
 
@@ -236,7 +238,7 @@ Którą wersję kawałka karta zna i może podać w następnej prośbie:
 | 1001 | serwer kończy pracę | połączyć się ponownie |
 | 1008 | osoba straciła dostęp, wylogowała się albo wysyła za dużo wiadomości | nie ponawiać samemu. `GET /api/tablice/{id}` powie 401 lub 404, gdy nie ma dostępu. |
 | 1009 | za duża wiadomość | połączyć się, ale nie wysyłać jej ponownie |
-| 1011 | błąd serwera | połączyć się ponownie po chwili |
+| 1011 | błąd serwera, także wtedy, gdy nie mógł sprawdzić, czy osoba ma nadal dostęp | połączyć się ponownie po chwili |
 | 1013 | karta za wolno odbiera, nie odpowiada na ping albo jest ich za dużo | połączyć się ponownie po chwili |
 | brak kodu | zerwane połączenie, także wtedy, gdy karta nie zdążyła odebrać powodu | połączyć się ponownie po chwili |
 
@@ -246,7 +248,8 @@ do innych także wtedy, gdy autor rozłączył się przed potwierdzeniem. Wyjąt
 zabraknie czasu, zostają bez zapisu i bez potwierdzenia.
 
 Usunięcie z tablicy i wylogowanie zamykają połączenia w ciągu sekundy. Zmiana hasła komendą i wygaśnięcie sesji zamykają je
-najpóźniej po 20 sekundach.
+najpóźniej po 20 sekundach. Żeby zapomniana karta nie przedłużała sesji, przeglądarka wysyła wiadomości tylko wtedy, gdy osoba coś
+robi albo karta wraca po utracie połączenia, a nigdy w stałych odstępach.
 
 ## Elementy i zmiany
 

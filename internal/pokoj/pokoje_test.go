@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -57,15 +58,17 @@ func sprawdz(t *testing.T, err error) {
 
 // przegladarka to druga strona połączenia.
 type przegladarka struct {
-	t          *testing.T
-	polaczenie *websocket.Conn
-	zabierz    context.CancelFunc // zabiera prawo do tablicy
-	koniec     <-chan struct{}    // zamknięty, gdy Rozmawiaj wróci
+	t           *testing.T
+	polaczenie  *websocket.Conn
+	zabierz     context.CancelCauseFunc // zabiera prawo do tablicy, a z przyczyną udaje błąd serwera
+	odezwalaSie *atomic.Int64           // ile razy pokój uznał, że osoba używa tablicy
+	koniec      <-chan struct{}         // zamknięty, gdy Rozmawiaj wróci
 }
 
 func polacz(t *testing.T, p *Pokoje, przepustka konta.Przepustka) przegladarka {
 	t.Helper()
-	prawo, zabierz := context.WithCancel(t.Context())
+	prawo, zabierz := context.WithCancelCause(t.Context())
+	var odezwalaSie atomic.Int64
 	koniec := make(chan struct{})
 	serwer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer close(koniec)
@@ -74,7 +77,7 @@ func polacz(t *testing.T, p *Pokoje, przepustka konta.Przepustka) przegladarka {
 			t.Error(err)
 			return
 		}
-		p.Rozmawiaj(prawo, przepustka, polaczenie)
+		p.Rozmawiaj(prawo, przepustka, polaczenie, func() { odezwalaSie.Add(1) })
 	}))
 	polaczenie, _, err := websocket.Dial(t.Context(), serwer.URL, nil) //nolint:bodyclose // biblioteka zamyka treść sama
 	sprawdz(t, err)
@@ -84,7 +87,7 @@ func polacz(t *testing.T, p *Pokoje, przepustka konta.Przepustka) przegladarka {
 		<-koniec
 		serwer.Close()
 	})
-	return przegladarka{t: t, polaczenie: polaczenie, zabierz: zabierz, koniec: koniec}
+	return przegladarka{t: t, polaczenie: polaczenie, zabierz: zabierz, odezwalaSie: &odezwalaSie, koniec: koniec}
 }
 
 func (b przegladarka) wyslij(wiadomosc string) {
@@ -161,8 +164,9 @@ func TestKodZamknieciaMowiDlaczego(t *testing.T) {
 		zrob       func(przegladarka)
 		chce       websocket.StatusCode
 	}{
-		"pusta przepustka": {konta.Przepustka{}, func(przegladarka) {}, websocket.StatusPolicyViolation},
-		"utrata prawa":     {przepustka, func(b przegladarka) { b.zabierz() }, websocket.StatusPolicyViolation},
+		"pusta przepustka":       {konta.Przepustka{}, func(przegladarka) {}, websocket.StatusPolicyViolation},
+		"utrata prawa":           {przepustka, func(b przegladarka) { b.zabierz(nil) }, websocket.StatusPolicyViolation},
+		"błąd sprawdzania prawa": {przepustka, func(b przegladarka) { b.zabierz(errors.New("baza")) }, websocket.StatusInternalError},
 		"za duża wiadomość": {przepustka, func(b przegladarka) {
 			b.wyslij(`{"smiec":"` + strings.Repeat("a", protokol.MaksRozmiar) + `"}`)
 		}, websocket.StatusMessageTooBig},
@@ -197,7 +201,7 @@ func TestPowodZamknieciaDocieraMimoTrwajacegoWysylania(t *testing.T) {
 	p, przepustka := nowePokoje(t)
 	for nr := range 100 {
 		b := polacz(t, p, przepustka)
-		b.zabierz()
+		b.zabierz(nil)
 		if kod := b.kodZamkniecia(); kod != websocket.StatusPolicyViolation {
 			t.Fatalf("połączenie %d: kod %d, a miał być %d", nr, kod, websocket.StatusPolicyViolation)
 		}
@@ -210,7 +214,7 @@ func TestMilczacaPrzegladarkaTraciPolaczenieWCiaguSekundy(t *testing.T) {
 	p, przepustka := nowePokoje(t)
 	b := polacz(t, p, przepustka)
 	b.odbierz("osoby")
-	b.zabierz() // przeglądarka już nic nie czyta, więc nie odpowie na pożegnanie
+	b.zabierz(nil) // przeglądarka już nic nie czyta, więc nie odpowie na pożegnanie
 	select {
 	case <-b.koniec:
 	case <-time.After(time.Second):
@@ -282,6 +286,21 @@ func TestBladListyMaJejIdentyfikatorARozmowaTrwa(t *testing.T) {
 	}
 	b.wyslij(dodanie(5000))
 	b.odbierz("potwierdzenie")
+}
+
+func TestUzyciemJestWiadomoscANieSamoPolaczenie(t *testing.T) {
+	t.Parallel()
+	p, przepustka := nowePokoje(t)
+	b := polacz(t, p, przepustka)
+	b.odbierz("osoby")
+	if ile := b.odezwalaSie.Load(); ile != 0 {
+		t.Errorf("przed pierwszą wiadomością: %d użyć", ile)
+	}
+	b.wyslij(patrzTu)
+	b.odbierz("kawalek")
+	if ile := b.odezwalaSie.Load(); ile != 1 {
+		t.Errorf("po jednej wiadomości: %d użyć", ile)
+	}
 }
 
 func TestKursorIWidok(t *testing.T) {
