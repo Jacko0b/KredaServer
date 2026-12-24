@@ -20,6 +20,12 @@ type Magazyn struct {
 	zapisujacy *zapisujacy
 }
 
+// Pamięć podręczna bazy, razem 8 MB. Wartość ujemna to KiB. Kawałki czyta tylko połączenie do odczytu, więc ma większą.
+const (
+	buforZapisu  = "-2048"
+	buforOdczytu = "-6144"
+)
+
 // Otworz tworzy brakujący folder danych, otwiera w nim kreda.db i wykonuje brakujące migracje.
 func Otworz(ctx context.Context, folder string) (*Magazyn, error) {
 	// Kilka programów może wystartować naraz, a SQLite nie zawsze czeka, gdy nowy plik przechodzi w tryb WAL.
@@ -33,14 +39,14 @@ func Otworz(ctx context.Context, folder string) (*Magazyn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("folder danych: %w", err)
 	}
-	zapis, err := polacz(plik, url.Values{"_txlock": {"immediate"}})
+	zapis, err := polacz(plik, url.Values{"_txlock": {"immediate"}, "_cache_size": {buforZapisu}})
 	if err != nil {
 		return nil, err
 	}
 	if err := migruj(ctx, zapis); err != nil {
 		return nil, errors.Join(fmt.Errorf("migracje: %w", err), zapis.Close())
 	}
-	odczyt, err := polacz(plik, url.Values{"_query_only": {"true"}})
+	odczyt, err := polacz(plik, url.Values{"_query_only": {"true"}, "_cache_size": {buforOdczytu}})
 	if err != nil {
 		return nil, errors.Join(err, zapis.Close())
 	}
@@ -52,7 +58,6 @@ func polacz(plik string, ustawienia url.Values) (*sql.DB, error) {
 	ustawienia.Set("_journal_mode", "WAL")
 	ustawienia.Set("_foreign_keys", "true")
 	ustawienia.Set("_busy_timeout", "5000") // ms, gdy z pliku korzysta też inny proces
-	ustawienia.Set("_cache_size", "-8192")  // wartość ujemna to KiB, czyli 8 MB
 	adres := url.URL{Scheme: "file", Path: plik, RawQuery: ustawienia.Encode()}
 	baza, err := sql.Open("sqlite3", adres.String())
 	if err != nil {

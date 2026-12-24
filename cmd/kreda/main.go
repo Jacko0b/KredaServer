@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"syscall"
@@ -29,6 +30,10 @@ const czasNaZamkniecie = 3 * time.Second
 // czekanie na logowanie.
 const czasNaZadanie = time.Minute
 
+// Cel dla pamięci zarządzanej przez Go. Bez niego sterta rośnie do dwukrotności danych, zanim Go ją posprząta. Reszta
+// z 60 MB na cały serwer zostaje dla SQLite i dla samego programu.
+const celPamieci = 32 << 20
+
 func main() {
 	if len(os.Args) > 1 {
 		if err := wykonajKomende(); err != nil {
@@ -39,6 +44,7 @@ func main() {
 	}
 	// Dziennik serwera: jedna linia JSON na zdarzenie.
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	debug.SetMemoryLimit(celPamieci)
 	if err := uruchom(); err != nil {
 		slog.Error("serwer zakończył się błędem", "blad", err)
 		os.Exit(1)
