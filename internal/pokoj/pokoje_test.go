@@ -137,8 +137,8 @@ func (b przegladarka) kodZamkniecia() websocket.StatusCode {
 	}
 }
 
-func dodanie(x int64) string {
-	return listaKresek(uuid.NewV4(), 1, x, "")
+func dodanie() string {
+	return listaKresek(uuid.NewV4(), 1, 5000, "")
 }
 
 func listaKresek(lista uuid.UUID, ile int, x int64, przesuniecia string) string {
@@ -233,7 +233,7 @@ func TestKartaDostajeWersjeWKolejnosci(t *testing.T) {
 		autor := polacz(t, p, przepustka)
 		go func() {
 			for range list {
-				_ = autor.polaczenie.Write(t.Context(), websocket.MessageText, []byte(dodanie(5000)))
+				_ = autor.polaczenie.Write(t.Context(), websocket.MessageText, []byte(dodanie()))
 				time.Sleep(time.Second / 25) // trzech autorów to jedna osoba, więc razem mieszczą się w limicie
 			}
 		}()
@@ -268,7 +268,7 @@ func TestListaDocieraMimoRozlaczeniaAutora(t *testing.T) {
 	oglada, autor := polacz(t, p, przepustka), polacz(t, p, przepustka)
 	oglada.wyslij(patrzTu)
 	oglada.odbierz("kawalek")
-	autor.wyslij(dodanie(5000))
+	autor.wyslij(dodanie())
 	sprawdz(t, autor.polaczenie.Close(websocket.StatusNormalClosure, ""))
 	oglada.odbierz("zmiana")
 }
@@ -284,7 +284,7 @@ func TestBladListyMaJejIdentyfikatorARozmowaTrwa(t *testing.T) {
 			t.Errorf("%s: %+v, a miał być powód i identyfikator %s", nazwa, blad, lista)
 		}
 	}
-	b.wyslij(dodanie(5000))
+	b.wyslij(dodanie())
 	b.odbierz("potwierdzenie")
 }
 
@@ -505,7 +505,7 @@ func TestZnikajaceKartyNieZatrzymujaPokoju(t *testing.T) {
 		})
 	}
 	grupa.Wait()
-	zostaje.wyslij(dodanie(5000))
+	zostaje.wyslij(dodanie())
 	zostaje.odbierz("potwierdzenie")
 }
 
