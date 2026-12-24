@@ -144,7 +144,7 @@ func TestUstawieniaPolaczen(t *testing.T) {
 	for nazwa, polaczenie := range map[string]struct {
 		baza  *sql.DB
 		bufor string
-	}{"zapis": {m.zapis, buforZapisu}, "odczyt": {m.odczyt, buforOdczytu}} {
+	}{"zapis": {m.zapis, "-2048"}, "odczyt": {m.odczyt, "-6144"}} {
 		for ustawienie, chce := range map[string]string{"journal_mode": "wal", "foreign_keys": "1", "cache_size": polaczenie.bufor} {
 			var jest string
 			if err := polaczenie.baza.QueryRowContext(t.Context(), "PRAGMA "+ustawienie).Scan(&jest); err != nil {
