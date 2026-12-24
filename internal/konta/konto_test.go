@@ -74,6 +74,7 @@ func TestOdmowaNieCzekaNaSkrot(t *testing.T) {
 }
 
 func TestJednoMiejsceToJedenSkrotIJednoKonto(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const proby = 5
 		k := noweKonta(t)
@@ -101,6 +102,7 @@ func TestJednoMiejsceToJedenSkrotIJednoKonto(t *testing.T) {
 }
 
 func TestLogowanieNieCzekaNaZakladanieKont(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const proby = 5
 		k := noweKonta(t)
@@ -129,6 +131,7 @@ func TestLogowanieNieCzekaNaZakladanieKont(t *testing.T) {
 }
 
 func TestRozlaczenieWTrakcieSkrotuZajmujeMiejsce(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		k := noweKonta(t)
 		wlasciciel, klucz := zaproszenieTestowe(t, k, 1)
