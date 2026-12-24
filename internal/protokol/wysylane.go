@@ -93,7 +93,7 @@ func KodujPunkty(karta int64, p Punkty) ([]byte, error) {
 		Karta  int64          `json:"karta"`
 		ID     uuid.UUID      `json:"id"`
 		Wyglad jsontext.Value `json:",embed"`
-	}{"punkty", karta, p.ID, jsontext.Value(p.Wyglad)})
+	}{"punkty", karta, p.ID, p.Wyglad})
 }
 
 // KodujKursor przekazuje położenie kursora innej karty.

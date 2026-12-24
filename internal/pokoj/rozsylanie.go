@@ -68,7 +68,7 @@ func (p *pokoj) wyslijNastepnyKawalek(k *karta) {
 	}
 	for i, e := range odczyt.Elementy {
 		kawalek.Elementy[i] = protokol.WyslanyElement{
-			ID: e.ID, Rodzaj: e.Rodzaj, Kolejnosc: e.Kolejnosc, Wersja: e.Wersja, Wyglad: []byte(e.Wyglad),
+			ID: e.ID, Rodzaj: e.Rodzaj, Kolejnosc: e.Kolejnosc, Wersja: e.Wersja, Wyglad: e.Wyglad,
 		}
 	}
 	dane, err := protokol.KodujKawalek(kawalek)
@@ -93,7 +93,7 @@ func (p *pokoj) oglosZapis(autor *karta, lista protokol.ListaZmian, zapis magazy
 		kolejnosc[zmiana.Element.ID] = skutek.Kolejnosc
 		zmiany[i] = protokol.WyslanaZmiana{Operacja: zmiana.Operacja, Element: &protokol.WyslanyElement{
 			ID: zmiana.Element.ID, Rodzaj: zmiana.Element.Rodzaj, Kolejnosc: skutek.Kolejnosc, Wersja: zapis.Wersja,
-			Wyglad: []byte(zmiana.Element.Wyglad),
+			Wyglad: zmiana.Element.Wyglad,
 		}}
 	}
 	autor.wyslij(protokol.KodujPotwierdzenie(lista.ID, zapis.Wersja, kolejnosc))

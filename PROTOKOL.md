@@ -1,7 +1,6 @@
 # Protokół klient–serwer
 
-Na razie serwer ma tylko HTTP. Rozmowy przez WebSocket (rysowanie na żywo) jeszcze nie obsługuje, ale kształt
-[elementów i zmian](#elementy-i-zmiany), które będą w niej wysyłane, jest już ustalony i sprawdzany przez `internal/protokol`.
+Konta, tablice i zaproszenia obsługuje HTTP, a rysowanie [rozmowa na żywo](#rozmowa-na-żywo) przez WebSocket.
 
 | Żądanie | Kto | Odpowiedź |
 |---|---|---|
@@ -13,6 +12,7 @@ Na razie serwer ma tylko HTTP. Rozmowy przez WebSocket (rysowanie na żywo) jesz
 | `GET /api/tablice` | zalogowany | 200 i `{"nick", "tablice": [{"id", "nazwa", "rola", "utworzono"}]}`, od najnowszej. `utworzono` to czas UTC, np. `"2026-12-23T14:05:00Z"`. |
 | `POST /api/tablice` | zalogowany | 200 i UUID nowej tablicy jako tekst JSON, np. `"6f1c…"`. Autor zostaje jej właścicielem, a nazwę nadaje serwer. Treść żądania jest pomijana. |
 | `GET /api/tablice/{id}` | członek | 200 i `{"nazwa", "rola"}` |
+| `GET /api/tablice/{id}/ws` | członek | [rozmowa na żywo](#rozmowa-na-żywo) przez WebSocket, a na zwykłe żądanie 426 |
 | `/api/tablice/{id}/zaproszenia`, `/api/tablice/{id}/czlonkowie` | właściciel | [zapraszanie i usuwanie osób](#zaproszenia-i-członkowie) |
 | `GET /api/…`, każdy inny adres | każdy | 404 |
 | `GET` każdego innego adresu | każdy | plik strony. Gdy go nie ma: `index.html` dla adresu bez kropki w ostatniej części, a 404 dla adresu z kropką. |
@@ -78,8 +78,8 @@ wysyła części adresu po `#`, więc klucz trafia do serwera tylko w treści ż
   `"haslo"`, a `powod` to zdanie dla użytkownika. Zaproszenie jest sprawdzane wcześniej. Taka odpowiedź nie zajmuje miejsca.
 - Konta z zaproszeń powstają po kolei, jedno naraz na całym serwerze. Rozłączenie w trakcie czekania kończy żądanie, ale gdy
   serwer liczy już skrót hasła, konto powstaje i zajmuje miejsce mimo rozłączenia.
-- Usunięta osoba od razu dostaje 404, jakby tablicy nie było. Może wrócić tylko z zaproszeniem, więc jeśli zna czynny link,
-  trzeba go cofnąć.
+- Usunięta osoba od razu traci połączenie i dostaje 404, jakby tablicy nie było. Może wrócić tylko z zaproszeniem, więc jeśli
+  zna czynny link, trzeba go cofnąć.
 
 ## Strona
 
@@ -90,18 +90,154 @@ wysyła części adresu po `#`, więc klucz trafia do serwera tylko w treści ż
 ## Ochrona
 
 - Całe żądanie musi dotrzeć w ciągu minuty, a same nagłówki w 10 sekund. Potem serwer zamyka połączenie.
-- Żądanie inne niż `GET`, `HEAD` i `OPTIONS` musi mieć nagłówek `Origin` z jednym z własnych adresów Kredy (`KREDA_ADRESY`).
-  Z innym albo bez niego dostaje 403 i nie jest wykonywane. Przeglądarka wysyła ten nagłówek sama.
+- Otwarcie WebSocketu i każde żądanie inne niż `GET`, `HEAD` i `OPTIONS` musi mieć nagłówek `Origin` z jednym z własnych
+  adresów Kredy (`KREDA_ADRESY`). Z innym albo bez niego dostaje 403 i nie jest wykonywane. Przeglądarka wysyła ten nagłówek
+  sama.
 - Strona i API mają jeden adres, więc serwer nie wysyła nagłówków CORS.
 - Każda odpowiedź ma `Content-Security-Policy` tylko z własnym źródłem i bez ramek, `X-Content-Type-Options: nosniff`
   i `Referrer-Policy: no-referrer`.
 
+## Rozmowa na żywo
+
+`GET /api/tablice/{id}/ws` otwiera WebSocket jednej tablicy. Każda karta przeglądarki ma własne połączenie. Wiadomości to
+tekst JSON z polem `typ`, a nieznane pola serwer pomija. Kawałek to
+[kwadrat 1024×1024 jednostki](https://github.com/Jacko0b/KredaEnvironment/blob/rozwoj/docs/dane.md#kawałki-i-różnice): `x` i `y`
+w `kawalki` i `kawalek` to jego numer, a wszędzie indziej współrzędne w dziesiątych częściach jednostki.
+
+### Od przeglądarki
+
+**`kawalki`**: wszystko, na co karta teraz patrzy, razem z zapasem, od najważniejszych. Najwyżej 200. `wersja` to ostatnia,
+którą karta zna dla tego kawałka, a 0 znaczy, że nie ma go wcale. Nowa prośba zastępuje poprzednią: o zmianach w pominiętych
+kawałkach karta już się nie dowie.
+
+```json
+{"typ": "kawalki", "kawalki": [{"x": 0, "y": 0, "wersja": 41}, {"x": 1, "y": 0, "wersja": 0}]}
+```
+
+**`punkty`**: kolejna część kreski, która jest jeszcze rysowana. Ma pola [kreski](#kreska) bez `rodzaj`. `x` i `y` to punkt,
+od którego liczą się te przesunięcia, a `id` jest takie, jakie dostanie gotowa kreska. Nie trafia do bazy.
+
+```json
+{"typ": "punkty", "id": "1b4e28ba-2fa1-41d2-883f-0016d3cca427", "x": 1200, "y": -340,
+ "przesuniecia": [[10, 0, 500], [-5, 7, 620]], "kolor": "#f76c00", "grubosc": 40, "krycie": 100}
+```
+
+**`zmiana`**: lista zmian do zapisania, opisana w [Elementy i zmiany](#elementy-i-zmiany).
+
+```json
+{"typ": "zmiana", "id": "0b0e7c5e-8f0a-4d0e-9a53-0d7f2f0c8a11",
+ "zmiany": [{"operacja": "usun", "id": "7f1f3a52-3c0e-4b3f-8d57-52f5f0a3c9de"}]}
+```
+
+**`kursor`** i **`widok`**: gdzie jest kursor i jaki prostokąt tablicy widać na ekranie. Bok widoku ma od 1 do 1 000 000.
+Serwer pamięta je tylko do końca połączenia.
+
+```json
+{"typ": "kursor", "x": 512, "y": -80}
+{"typ": "widok", "x": 0, "y": 0, "szerokosc": 19200, "wysokosc": 10800}
+```
+
+### Od serwera
+
+**`osoby`**: kto jest na tablicy. Przychodzi zaraz po wejściu i po każdym wejściu lub wyjściu. Jeden wpis to jedna karta,
+więc ten sam nick może się powtarzać. `ty` to numer karty, która dostała wiadomość. `widok` jest tylko wtedy, gdy karta go podała.
+Gdy karta znika z listy, znika też jej kursor i niedokończona kreska.
+
+```json
+{"typ": "osoby", "ty": 2, "osoby": [
+  {"karta": 1, "nick": "ola", "widok": {"x": 0, "y": 0, "szerokosc": 19200, "wysokosc": 10800}},
+  {"karta": 2, "nick": "kuba"}]}
+```
+
+**`kawalek`**: odpowiedź na jeden kawałek z prośby. Przy `odNowa` w `elementy` jest cały kawałek i zastępuje to, co karta miała.
+Bez `odNowa` to różnice: najpierw trzeba usunąć `usuniete`, a potem wstawić `elementy`. `kolejnosc` mówi, co leży wyżej.
+Element w kilku kawałkach przychodzi w każdym z nich.
+
+```json
+{"typ": "kawalek", "x": 0, "y": 0, "wersja": 42, "odNowa": false,
+ "elementy": [{"id": "1b4e28ba-2fa1-41d2-883f-0016d3cca427", "rodzaj": "kreska", "kolejnosc": 17, "wersja": 42,
+   "x": 1200, "y": -340, "przesuniecia": [[10, 0, 500]], "kolor": "#f76c00", "grubosc": 40, "krycie": 100}],
+ "usuniete": ["7f1f3a52-3c0e-4b3f-8d57-52f5f0a3c9de"]}
+```
+
+**`zmiana`**: zapisana lista innej karty, a z niej tylko zmiany w kawałkach, na które patrzy odbiorca. Zmianę elementu dostają
+patrzący na jego stare i nowe kawałki.
+
+```json
+{"typ": "zmiana", "wersja": 43, "zmiany": [
+  {"operacja": "zmien", "element": {"id": "1b4e28ba-2fa1-41d2-883f-0016d3cca427", "rodzaj": "kreska", "kolejnosc": 17,
+    "wersja": 43, "x": 1300, "y": -340, "przesuniecia": [], "kolor": "#f76c00", "grubosc": 40, "krycie": 100}},
+  {"operacja": "usun", "id": "7f1f3a52-3c0e-4b3f-8d57-52f5f0a3c9de"}]}
+```
+
+**`potwierdzenie`**: lista autora jest w bazie. Autor nie dostaje jej jako `zmiana`. `kolejnosc` podaje miejsce dodanych
+i zmienionych elementów. Po ponownym wysłaniu tej samej listy tego pola nie ma.
+
+```json
+{"typ": "potwierdzenie", "id": "0b0e7c5e-8f0a-4d0e-9a53-0d7f2f0c8a11", "wersja": 43,
+ "kolejnosc": {"1b4e28ba-2fa1-41d2-883f-0016d3cca427": 17}}
+```
+
+**`blad`**: wiadomość została odrzucona, a rozmowa trwa dalej. `powod` to zdanie po polsku. Przy liście zmian jest też jej `id`,
+jeśli dało się go odczytać. Taka lista nie zapisze się także następnym razem, więc nie trzeba jej ponawiać.
+
+```json
+{"typ": "blad", "id": "0b0e7c5e-8f0a-4d0e-9a53-0d7f2f0c8a11", "powod": "zmiana 1: nie ma takiego elementu"}
+```
+
+**`punkty`**, **`kursor`** i **`widok`**: ruch innej karty, z takimi samymi polami jak przysłane i jej numerem. Punkty dostają
+patrzący na te kawałki, kursor także ci, u których był poprzednio, a widok wszyscy.
+
+```json
+{"typ": "kursor", "karta": 1, "x": 512, "y": -80}
+```
+
+### Kolejność przy wejściu
+
+1. Karta łączy się i dostaje `osoby`. 2. Wysyła `kawalki`. Serwer najpierw zapisuje ją na zmiany wszystkich tych kawałków, a
+dopiero potem je czyta, więc nic nie ginie. 3. Kawałki przychodzą pojedynczo, w kolejności z prośby, w tempie, w jakim karta
+je odbiera. Między nimi mogą przyjść `zmiana` i ruch na żywo, także z kawałków, które dopiero przyjdą.
+
+Wersje w kolejnych `kawalek`, `zmiana` i nowych `potwierdzenie` nigdy nie maleją. Ta sama zmiana może przyjść dwa razy, w `kawalek`
+i zaraz po nim w `zmiana`, zawsze z tą samą wersją. Dlatego `dodaj` elementu, który karta już ma, zastępuje go, a `usun`
+nieistniejącego niczego nie robi.
+
+Od chwili, gdy przyszedł `kawalek`, karta zna go w najwyższej wersji, jaką potem dostała w `kawalek`, `zmiana` lub `potwierdzenie`,
+dopóki ma go w ostatniej prośbie. Wcześniej zna go tylko w tej wersji, którą sama podała.
+
+### Limity
+
+- Wiadomość od przeglądarki ma najwyżej 64 KB.
+- Osoba wysyła najwyżej 100 wiadomości na sekundę i ma najwyżej 20 kart, razem na wszystkich tablicach.
+- Na odebranie czeka najwyżej 1 MB wiadomości, nie licząc jednego kawałka. Gdy czeka więcej niż 64 KB, przepadają `punkty`, `kursor`
+  i `widok`. Gdy nie mieści się nic innego, serwer rozłącza kartę.
+- Co 20 sekund serwer wysyła ping, na który przeglądarka odpowiada sama. Na odpowiedź czeka następne 20.
+
+### Po utracie połączenia
+
+| Kod zamknięcia | Powód | Co dalej |
+|---|---|---|
+| 1001 | serwer kończy pracę | połączyć się ponownie |
+| 1008 | osoba straciła dostęp, wylogowała się albo wysyła za dużo wiadomości | nie ponawiać samemu. `GET /api/tablice/{id}` powie 401 lub 404, gdy nie ma dostępu. |
+| 1009 | za duża wiadomość | połączyć się, ale nie wysyłać jej ponownie |
+| 1011 | błąd serwera | połączyć się ponownie po chwili |
+| 1013 | karta za wolno odbiera, nie odpowiada na ping albo jest ich za dużo | połączyć się ponownie po chwili |
+| brak kodu | zerwane połączenie, także wtedy, gdy karta nie zdążyła odebrać powodu | połączyć się ponownie po chwili |
+
+Po powrocie karta wysyła `kawalki` z wersjami, które zna, i dostaje różnice albo cały kawałek. Listy bez `potwierdzenie` wysyła
+ponownie z tym samym `id`: jeśli były już zapisane, dostanie samo potwierdzenie. Lista, którą serwer odebrał, zapisuje się i dociera
+do innych także wtedy, gdy autor rozłączył się przed potwierdzeniem.
+
+Usunięcie z tablicy i wylogowanie zamykają połączenia w ciągu sekundy. Zmiana hasła komendą i wygaśnięcie sesji zamykają je
+najpóźniej po 20 sekundach.
+
 ## Elementy i zmiany
 
-Przeglądarka wysyła listę zmian jako JSON, najwyżej 64 KB:
+Przeglądarka wysyła listę zmian jako jedną [wiadomość](#rozmowa-na-żywo):
 
 ```json
 {
+  "typ": "zmiana",
   "id": "0b0e7c5e-8f0a-4d0e-9a53-0d7f2f0c8a11",
   "zmiany": [
     {"operacja": "dodaj", "element": {
@@ -119,10 +255,11 @@ Przeglądarka wysyła listę zmian jako JSON, najwyżej 64 KB:
 - `dodaj` i `zmien` mają cały element. `zmien` zastępuje poprzedni wygląd i położenie. `usun` ma tylko `id` elementu.
 - Zmiana lub usunięcie elementu, którego na tej tablicy nie ma, oraz dodanie takiego, który już jest, odrzuca całą listę.
 - Każda zapisana lista zwiększa wersję tablicy o 1.
-- Lista może zmienić najwyżej 4096 wpisów elementów w [kawałkach](https://github.com/Jacko0b/KredaEnvironment/blob/rozwoj/docs/dane.md#kawałki-i-różnice).
-  `dodaj` liczy kawałki, w których element będzie, `usun` te, w których był, a `zmien` jedne i drugie. Element
-  w więcej niż 64 kawałkach liczy się jak w jednym, a zmieniany kilka razy liczy się za każdym razem. Większa lista jest
-  odrzucana w całości, więc trzeba ją podzielić.
+- Lista może zmienić najwyżej 4096 wpisów elementów w
+  [kawałkach](https://github.com/Jacko0b/KredaEnvironment/blob/rozwoj/docs/dane.md#kawałki-i-różnice). `dodaj` liczy kawałki,
+  w których element będzie, `usun` te, w których był, a `zmien` jedne i drugie. Element w więcej niż 64 kawałkach liczy się
+  jak w jednym, a zmieniany kilka razy liczy się za każdym razem. Większa lista jest odrzucana w całości, więc trzeba ją
+  podzielić.
 
 Autora, kolejność, wersję i obrys elementu ustala serwer. Element dodany później leży wyżej, a zmiana nie rusza
 kolejności ani autora.
