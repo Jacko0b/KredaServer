@@ -15,6 +15,8 @@ var (
 	ErrBrakTablicy = errors.New("nie ma takiej tablicy")
 	// ErrPustaPrzepustka znaczy, że ktoś pominął sprawdzenie praw.
 	ErrPustaPrzepustka = errors.New("pusta przepustka")
+	// ErrTylkoWlasciciel znaczy, że członek tablicy nie ma prawa do tej czynności.
+	ErrTylkoWlasciciel = errors.New("to może zrobić tylko właściciel tablicy")
 )
 
 // Przepustka mówi, kto, na której tablicy i co może. Wydaje ją tylko WydajPrzepustke.
@@ -27,6 +29,21 @@ type Przepustka struct {
 // Każda wydana przepustka ma rolę, więc bez niej to tylko Przepustka{}.
 func (p Przepustka) pusta() bool {
 	return p.rola == ""
+}
+
+// Wlasciciel mówi, czy tablica należy do tej osoby.
+func (p Przepustka) Wlasciciel() bool {
+	return p.rola == magazyn.Wlasciciel
+}
+
+func (p Przepustka) wymagajWlasciciela() error {
+	if p.pusta() {
+		return ErrPustaPrzepustka
+	}
+	if !p.Wlasciciel() {
+		return ErrTylkoWlasciciel
+	}
+	return nil
 }
 
 // WydajPrzepustke sprawdza, czy osoba jest członkiem tablicy.

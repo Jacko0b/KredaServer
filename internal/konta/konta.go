@@ -3,20 +3,23 @@ package konta
 
 import (
 	"context"
+	"sync"
 
 	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
 )
 
 // Konta korzysta z magazynu, do którego serwer HTTP nie ma dostępu.
 type Konta struct {
-	magazyn *magazyn.Magazyn
-	hasla   hasla
-	hamulec *hamulec
+	magazyn    *magazyn.Magazyn
+	hasla      hasla
+	zakladanie miejsca // jedno: konta z zaproszeń powstają po kolei, więc logowanie ma zawsze drugie miejsce na skrót
+	hamulec    *hamulec
+	obecni     sync.Map // zbiór *obecnosc: osoby, które czekają na wiadomość o usunięciu z tablicy
 }
 
 // Nowe zwraca serwis kont na otwartym magazynie.
 func Nowe(m *magazyn.Magazyn) *Konta {
-	return &Konta{magazyn: m, hasla: noweHasla(), hamulec: nowyHamulec()}
+	return &Konta{magazyn: m, hasla: noweHasla(), zakladanie: make(miejsca, 1), hamulec: nowyHamulec()}
 }
 
 // SprawdzBaze zwraca błąd, gdy dane są niedostępne.

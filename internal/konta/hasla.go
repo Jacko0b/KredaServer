@@ -29,54 +29,39 @@ const skrotNikogo = "$2a$12$K9UvehURLFSrxqQ6hvXL3e3UKTvMgFDKOhQTfjr2o6mEHNBvDttO
 var popularneHasla string
 
 var (
-	errKrotkieHaslo   = errors.New("hasło musi mieć co najmniej 10 znaków")
-	errDlugieHaslo    = errors.New("hasło może mieć najwyżej 72 bajty")
-	errPopularneHaslo = errors.New("to hasło jest na liście najpopularniejszych, wybierz inne")
+	errKrotkieHaslo   = BladPola{"haslo", "Hasło musi mieć co najmniej 10 znaków."}
+	errDlugieHaslo    = BladPola{"haslo", "Hasło jest za długie."}
+	errPopularneHaslo = BladPola{"haslo", "To hasło jest zbyt popularne. Wybierz inne."}
 )
 
-// hasla liczy skróty. Kanał ma tyle miejsc, ile skrótów może liczyć się naraz.
+// hasla liczy skróty, najwyżej tyle naraz, ile jest miejsc.
 type hasla struct {
-	miejsca chan struct{}
+	miejsca miejsca
 }
 
 func noweHasla() hasla {
-	return hasla{miejsca: make(chan struct{}, skrotyNaraz)}
+	return hasla{miejsca: make(miejsca, skrotyNaraz)}
 }
 
+// nowySkrot nie sprawdza zasad. Kto go woła, zaczyna od sprawdzNoweHaslo, zanim stanie w jakiejkolwiek kolejce.
 func (h hasla) nowySkrot(ctx context.Context, haslo string) ([]byte, error) {
-	if err := sprawdzNoweHaslo(haslo); err != nil {
+	if err := h.miejsca.zajmij(ctx); err != nil {
 		return nil, err
 	}
-	if err := h.zajmij(ctx); err != nil {
-		return nil, err
-	}
-	defer h.zwolnij()
+	defer h.miejsca.zwolnij()
 	return bcrypt.GenerateFromPassword([]byte(haslo), kosztSkrotu)
 }
 
 func (h hasla) pasuje(ctx context.Context, skrot []byte, haslo string) (bool, error) {
-	if err := h.zajmij(ctx); err != nil {
+	if err := h.miejsca.zajmij(ctx); err != nil {
 		return false, err
 	}
-	defer h.zwolnij()
+	defer h.miejsca.zwolnij()
 	err := bcrypt.CompareHashAndPassword(skrot, []byte(haslo))
 	if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
 		return false, nil
 	}
 	return err == nil && len(haslo) <= najwiecejBajtow, err
-}
-
-func (h hasla) zajmij(ctx context.Context) error {
-	select {
-	case h.miejsca <- struct{}{}:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
-func (h hasla) zwolnij() {
-	<-h.miejsca
 }
 
 func sprawdzNoweHaslo(haslo string) error {

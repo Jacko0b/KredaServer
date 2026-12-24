@@ -13,7 +13,10 @@ import (
 	"github.com/KredaWhiteboard/KredaServer/internal/konta"
 )
 
-const czasNaZdrowie = 2 * time.Second
+const (
+	czasNaZdrowie     = 2 * time.Second
+	najwiekszeZadanie = 4 << 10 // bajtów, nick, hasło i klucz mieszczą się z dużym zapasem
+)
 
 type api struct {
 	konta  *konta.Konta
@@ -43,8 +46,22 @@ func (a api) zdrowie(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// wczytajJSON odczytuje treść żądania, a gdy to nie jest taki JSON, sama odpowiada kodem 400 i zwraca false.
+func wczytajJSON(w http.ResponseWriter, r *http.Request, dane any, pola string) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, najwiekszeZadanie)).Decode(dane); err != nil {
+		http.Error(w, "Oczekiwany JSON z polami: "+pola, http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
 func odpowiedzJSON(w http.ResponseWriter, dane any) {
+	odpowiedzJSONZeStatusem(w, http.StatusOK, dane)
+}
+
+func odpowiedzJSONZeStatusem(w http.ResponseWriter, status int, dane any) {
 	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(dane); err != nil {
 		slog.Warn("nie udało się wysłać odpowiedzi", "blad", err)
 	}

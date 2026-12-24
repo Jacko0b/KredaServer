@@ -22,6 +22,10 @@ var otwarte = []string{"GET /", "GET /zdrowie", "POST /api/logowanie", "POST /ap
 // Ten wzorzec łapie nieznane API, więc może odmawiać także kodem 404.
 const nieznaneAPI = "GET /api/"
 
+// Ten adres kończy sesję obcej osoby, więc tylko po nim trzeba ją zalogować ponownie. Każde logowanie liczy skrót hasła,
+// a to z wykrywaniem wyścigów trwa kilka sekund.
+const wylogowanie = "DELETE /api/logowanie"
+
 var parametr = regexp.MustCompile(`\{[^}]*\}`)
 
 func TestDostepDoWszystkichAdresow(t *testing.T) {
@@ -50,13 +54,18 @@ func TestDostepDoWszystkichAdresow(t *testing.T) {
 
 	wzorce := serwer.Wzorce()
 	for _, wymagany := range []string{
-		"POST /api/logowanie", "DELETE /api/logowanie", "GET /api/tablice", "POST /api/tablice", "GET /api/tablice/{id}",
+		"POST /api/logowanie", wylogowanie, "GET /api/tablice", "POST /api/tablice", "GET /api/tablice/{id}",
+		"POST /api/konta", "POST /api/dolaczenie",
+		"GET /api/tablice/{id}/zaproszenia", "POST /api/tablice/{id}/zaproszenia",
+		"DELETE /api/tablice/{id}/zaproszenia/{zaproszenie}",
+		"GET /api/tablice/{id}/czlonkowie", "DELETE /api/tablice/{id}/czlonkowie/{konto}",
 	} {
 		if !slices.Contains(wzorce, wymagany) {
 			t.Errorf("w tabeli brakuje %q", wymagany)
 		}
 	}
 
+	obcy := zaloguj(t, h, "obcy", haslo)
 	for _, wzorzec := range wzorce {
 		if slices.Contains(otwarte, wzorzec) {
 			continue
@@ -75,10 +84,12 @@ func TestDostepDoWszystkichAdresow(t *testing.T) {
 			t.Errorf("%s bez sesji: status %d, a miał być 401", wzorzec, anonim.Code)
 		}
 
-		obcy := zaloguj(t, h, "obcy", haslo)
 		cudza := zadanie(t, h, metoda, adres(id), "", obcy)
 		if strings.Contains(cudza.Body.String(), id) {
 			t.Errorf("%s: obca osoba widzi tablicę: %q", wzorzec, cudza.Body)
+		}
+		if wzorzec == wylogowanie {
+			obcy = zaloguj(t, h, "obcy", haslo)
 		}
 		if !strings.Contains(sciezka, "{id}") {
 			continue
