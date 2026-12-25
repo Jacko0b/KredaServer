@@ -84,27 +84,21 @@ func czytajPorcje(ctx context.Context, tx *sql.Tx, tablica uuid.UUID, k Kawalek,
 	if p.odNowa {
 		od = 0
 	}
-	wiersze, err := tx.QueryContext(ctx, wpisyPoKolei, tablica, k.String(), WszystkieKawalki, od, p.po)
-	if err != nil {
-		return Odczyt{}, err
-	}
-	defer func() { _ = wiersze.Close() }()
-
 	o := Odczyt{Wersja: p.do, OdNowa: p.odNowa && p.po == ""}
 	bajty := 0
-	for wiersze.Next() {
+	dopisz := func(wiersz *sql.Rows) (bool, error) {
 		var e Element
 		var slad bool
-		err := wiersze.Scan(&e.ID, &slad, &e.Rodzaj, &e.Obrys.X0, &e.Obrys.Y0, &e.Obrys.X1, &e.Obrys.Y1,
+		err := wiersz.Scan(&e.ID, &slad, &e.Rodzaj, &e.Obrys.X0, &e.Obrys.Y0, &e.Obrys.X1, &e.Obrys.Y1,
 			&e.Kolejnosc, &e.Autor, &e.Wersja, (*[]byte)(&e.Wyglad))
 		if err != nil {
-			return Odczyt{}, err
+			return false, err
 		}
 		// Element i jego ślad muszą trafić do tej samej porcji, bo następna zaczyna się za nim.
 		if id := e.ID.String(); id != p.po {
 			if bajty >= rozmiarPorcji {
 				o.Dalej, o.Postep = true, p
-				return o, nil
+				return false, nil
 			}
 			p.po = id
 		}
@@ -115,6 +109,11 @@ func czytajPorcje(ctx context.Context, tx *sql.Tx, tablica uuid.UUID, k Kawalek,
 			o.Elementy = append(o.Elementy, e)
 			bajty += rozmiarPol + len(e.Wyglad)
 		}
+		return true, nil
 	}
-	return o, wiersze.Err()
+	err := poWierszach(ctx, tx, dopisz, wpisyPoKolei, tablica, k.String(), WszystkieKawalki, od, p.po)
+	if err != nil {
+		return Odczyt{}, err
+	}
+	return o, nil
 }

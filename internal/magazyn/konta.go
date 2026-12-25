@@ -107,22 +107,3 @@ func (m *Magazyn) UsunStareSesje(ctx context.Context, od time.Time) error {
 	_, err := m.zapis.ExecContext(ctx, "DELETE FROM sesje WHERE uzyto <= ?", od.Unix())
 	return err
 }
-
-// zmieniono zamienia zapis, który nie ruszył żadnego wiersza, w podany błąd.
-func zmieniono(wynik sql.Result, err, gdyNic error) error {
-	if err != nil {
-		return err
-	}
-	ile, err := wynik.RowsAffected()
-	if err == nil && ile == 0 {
-		return gdyNic
-	}
-	return err
-}
-
-func brakZamiastPustego(err error) error {
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrBrak
-	}
-	return err
-}

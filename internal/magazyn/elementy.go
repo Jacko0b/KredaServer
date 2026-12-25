@@ -273,20 +273,14 @@ func (z *zapisListy) zmienWiersz(ctx context.Context, gdyNic error, polecenie st
 
 // zabierzZKawalkow zostawia ślad w każdym kawałku, w którym element był, zwraca te kawałki i dolicza je do kosztu listy.
 func (z *zapisListy) zabierzZKawalkow(ctx context.Context, id uuid.UUID) (stare []string, err error) {
-	wiersze, err := z.tx.QueryContext(ctx, zostawSlady, z.wersja, z.teraz, z.tablica, id)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = wiersze.Close() }() // błąd odczytu zwraca Err
-	for wiersze.Next() {
-		var kawalek string
-		if err := wiersze.Scan(&kawalek); err != nil {
-			return nil, err
-		}
-		stare = append(stare, kawalek)
-	}
+	stare, err = zbierz(ctx, z.tx, odczytajNazweKawalka, zostawSlady, z.wersja, z.teraz, z.tablica, id)
 	z.wpisy += len(stare)
-	return stare, wiersze.Err()
+	return stare, err
+}
+
+func odczytajNazweKawalka(wiersz *sql.Rows) (nazwa string, err error) {
+	err = wiersz.Scan(&nazwa)
+	return nazwa, err
 }
 
 // wstawDoKawalkow zamienia też ślad na zwykły wpis, gdy element wraca do kawałka. Wstawione wpisy dolicza do kosztu listy.

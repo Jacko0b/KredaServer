@@ -43,26 +43,17 @@ func (m *Magazyn) DodajZaproszenie(ctx context.Context, tablica uuid.UUID, skrot
 
 // CzynneZaproszenia zwraca od najnowszego te, przez które można jeszcze wejść.
 func (m *Magazyn) CzynneZaproszenia(ctx context.Context, tablica uuid.UUID, teraz time.Time) ([]Zaproszenie, error) {
-	wiersze, err := m.odczyt.QueryContext(ctx, `
+	return zbierz(ctx, m.odczyt, odczytajZaproszenie, `
 		SELECT id, miejsca, wolne, wygasa FROM zaproszenia
 		WHERE tablica = ? AND wolne > 0 AND wygasa > ?
 		ORDER BY id DESC`, tablica, teraz.Unix())
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = wiersze.Close() }() // błąd odczytu zwraca Err
+}
 
-	var zaproszenia []Zaproszenie
-	for wiersze.Next() {
-		var z Zaproszenie
-		var wygasa int64
-		if err := wiersze.Scan(&z.ID, &z.Miejsca, &z.Wolne, &wygasa); err != nil {
-			return nil, err
-		}
-		z.Wygasa = time.Unix(wygasa, 0).UTC()
-		zaproszenia = append(zaproszenia, z)
-	}
-	return zaproszenia, wiersze.Err()
+func odczytajZaproszenie(wiersz *sql.Rows) (z Zaproszenie, err error) {
+	var wygasa int64
+	err = wiersz.Scan(&z.ID, &z.Miejsca, &z.Wolne, &wygasa)
+	z.Wygasa = time.Unix(wygasa, 0).UTC()
+	return z, err
 }
 
 // UsunZaproszenie kasuje zaproszenie tej tablicy. Gdy go nie ma, nic nie robi.
