@@ -302,5 +302,15 @@ Wszystkie liczby są całkowite, a współrzędne i grubość podaje się w dzie
 | `grubosc` | największa grubość linii: nacisk może ją tylko zmniejszyć | 1–1000 |
 | `krycie` | w procentach, 100 oznacza kreskę nieprzezroczystą | 1–100 |
 
+Punkty prowadzą krzywą, a nie łamaną:
+
+- Każdy punkt poza pierwszym i ostatnim jest punktem sterującym krzywej kwadratowej. Biegnie ona od środka poprzedniego
+  odcinka do środka następnego. Pierwsza zaczyna się w pierwszym punkcie, a ostatnia kończy w ostatnim.
+- Dwa punkty dają prostą, a jeden kropkę.
+- Grubość zmienia się wzdłuż krzywej tak samo jak `x` i `y`.
+- Pierwsze przesunięcie `[0, 0, nacisk]` podaje nacisk punktu początkowego i nie jest osobnym punktem.
+
+Krzywa nie wychodzi poza prostokąt punktów, więc obrys liczy się z samych punktów.
+
 Brak współrzędnej jest błędem i nie oznacza zera. Nieznane pola serwer pomija. Nieznany rodzaj, nieznana operacja
 i wartość spoza zakresu odrzucają całą listę, a błąd po polsku mówi, która zmiana i co jest w niej nie tak.
