@@ -1,0 +1,116 @@
+// Wiadomości od serwera do przeglądarki. Każda funkcja Koduj… zwraca gotowy JSON jednej wiadomości.
+
+package protokol
+
+import (
+	"encoding/json/jsontext"
+	json "encoding/json/v2" // w odróżnieniu od v1 umie wpisać pola wyglądu między pola elementu
+	"uuid"
+)
+
+// WyslanyElement to element z tym, co ustalił serwer. Pola wyglądu są obok pozostałych, tak jak przysłała je przeglądarka.
+type WyslanyElement struct {
+	ID        uuid.UUID      `json:"id"`
+	Rodzaj    string         `json:"rodzaj"`
+	Kolejnosc int64          `json:"kolejnosc"`
+	Wersja    int64          `json:"wersja"`
+	Wyglad    jsontext.Value `json:",embed"`
+}
+
+// WyslanaZmiana ma element przy Dodaj i Zmien, a sam identyfikator przy Usun.
+type WyslanaZmiana struct {
+	Operacja Operacja        `json:"operacja"`
+	Element  *WyslanyElement `json:"element,omitempty"`
+	ID       uuid.UUID       `json:"id,omitzero"`
+}
+
+// WyslanyKawalek to porcja całego kawałka albo różnic od wersji, którą karta już miała.
+type WyslanyKawalek struct {
+	X        int64            `json:"x"`
+	Y        int64            `json:"y"`
+	Wersja   int64            `json:"wersja"`
+	OdNowa   bool             `json:"odNowa"`
+	Elementy []WyslanyElement `json:"elementy"`
+	Usuniete []uuid.UUID      `json:"usuniete"`
+	Dalej    bool             `json:"dalej"` // to nie jest ostatnia porcja
+}
+
+// ObecnaKarta to jedna otwarta karta przeglądarki. Ta sama osoba może mieć ich kilka.
+type ObecnaKarta struct {
+	Karta int64  `json:"karta"`
+	Nick  string `json:"nick"`
+	Widok *Widok `json:"widok,omitempty"`
+}
+
+// KodujOsoby mówi karcie "ty", kto jest na tablicy, razem z nią.
+func KodujOsoby(ty int64, osoby []ObecnaKarta) ([]byte, error) {
+	return json.Marshal(struct {
+		Typ   string        `json:"typ"`
+		Ty    int64         `json:"ty"`
+		Osoby []ObecnaKarta `json:"osoby"`
+	}{"osoby", ty, osoby})
+}
+
+// KodujKawalek odpowiada na prośbę o jeden kawałek.
+func KodujKawalek(k WyslanyKawalek) ([]byte, error) {
+	return json.Marshal(struct {
+		Typ string `json:"typ"`
+		WyslanyKawalek
+	}{"kawalek", k})
+}
+
+// KodujZmiane przekazuje zapisane zmiany innej karty.
+func KodujZmiane(wersja int64, zmiany []WyslanaZmiana) ([]byte, error) {
+	return json.Marshal(struct {
+		Typ    string          `json:"typ"`
+		Wersja int64           `json:"wersja"`
+		Zmiany []WyslanaZmiana `json:"zmiany"`
+	}{"zmiana", wersja, zmiany})
+}
+
+// KodujPotwierdzenie mówi autorowi, że lista jest w bazie. Kolejność elementów jest tylko przy pierwszym zapisie listy.
+func KodujPotwierdzenie(lista uuid.UUID, wersja int64, kolejnosc map[uuid.UUID]int64) ([]byte, error) {
+	return json.Marshal(struct {
+		Typ       string              `json:"typ"`
+		ID        uuid.UUID           `json:"id"`
+		Wersja    int64               `json:"wersja"`
+		Kolejnosc map[uuid.UUID]int64 `json:"kolejnosc,omitempty"`
+	}{"potwierdzenie", lista, wersja, kolejnosc})
+}
+
+// KodujBlad mówi, dlaczego wiadomość została odrzucona. Przy liście zmian podaje też jej identyfikator.
+func KodujBlad(lista uuid.UUID, powod string) ([]byte, error) {
+	return json.Marshal(struct {
+		Typ   string    `json:"typ"`
+		ID    uuid.UUID `json:"id,omitzero"`
+		Powod string    `json:"powod"`
+	}{"blad", lista, powod})
+}
+
+// KodujPunkty przekazuje część kreski, którą rysuje inna karta.
+func KodujPunkty(karta int64, p Punkty) ([]byte, error) {
+	return json.Marshal(struct {
+		Typ    string         `json:"typ"`
+		Karta  int64          `json:"karta"`
+		ID     uuid.UUID      `json:"id"`
+		Wyglad jsontext.Value `json:",embed"`
+	}{"punkty", karta, p.ID, p.Wyglad})
+}
+
+// KodujKursor przekazuje położenie kursora innej karty.
+func KodujKursor(karta int64, k Kursor) ([]byte, error) {
+	return json.Marshal(struct {
+		Typ   string `json:"typ"`
+		Karta int64  `json:"karta"`
+		Kursor
+	}{"kursor", karta, k})
+}
+
+// KodujWidok przekazuje, na co patrzy inna karta.
+func KodujWidok(karta int64, w Widok) ([]byte, error) {
+	return json.Marshal(struct {
+		Typ   string `json:"typ"`
+		Karta int64  `json:"karta"`
+		Widok
+	}{"widok", karta, w})
+}

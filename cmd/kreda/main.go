@@ -10,21 +10,29 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/KredaWhiteboard/KredaServer/internal/konta"
 	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
+	"github.com/KredaWhiteboard/KredaServer/internal/pokoj"
 	"github.com/KredaWhiteboard/KredaServer/internal/serwer"
 )
 
-// Umowa daje na zakończenie 5 sekund, więc trwające żądania dostają trochę mniej.
+// Wspólny termin dla rozmów na żywo i żądań. Umowa daje na zakończenie 5 sekund, a po terminie serwer kończy jeszcze
+// transakcję, którą zaczął, i zamyka bazę.
 const czasNaZamkniecie = 3 * time.Second
 
 // Limit na przysłanie całego żądania. Po nim serwer przerywa także obsługę, więc musi być dłuższy niż najdłuższe
 // czekanie na logowanie.
 const czasNaZadanie = time.Minute
+
+// Cel dla pamięci zarządzanej przez Go. Bez niego sterta rośnie do dwukrotności danych, zanim Go ją posprząta. Reszta
+// z 60 MB na cały serwer zostaje dla SQLite i dla samego programu.
+const celPamieci = 32 << 20
 
 func main() {
 	if len(os.Args) > 1 {
@@ -36,6 +44,7 @@ func main() {
 	}
 	// Dziennik serwera: jedna linia JSON na zdarzenie.
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	debug.SetMemoryLimit(celPamieci)
 	if err := uruchom(); err != nil {
 		slog.Error("serwer zakończył się błędem", "blad", err)
 		os.Exit(1)
@@ -82,8 +91,9 @@ func uruchom() error {
 		}
 	}()
 
+	pokoje := pokoj.Nowe(dane)
 	adresy := wlasneAdresy(os.Getenv("KREDA_ADRESY"), port)
-	obsluga, err := serwer.Nowy(konta.Nowe(dane), os.DirFS(folderStrony), adresy)
+	obsluga, err := serwer.Nowy(konta.Nowe(dane), pokoje, os.DirFS(folderStrony), adresy)
 	if err != nil {
 		return err
 	}
@@ -106,6 +116,9 @@ func uruchom() error {
 	slog.Info("serwer kończy pracę")
 	ctxZamkniecia, anuluj := context.WithTimeout(context.Background(), czasNaZamkniecie)
 	defer anuluj()
+	var rozmowy sync.WaitGroup
+	rozmowy.Go(func() { pokoje.Zamknij(ctxZamkniecia) }) // Shutdown nie zajmuje się WebSocketami
+	defer rozmowy.Wait()
 	err = srv.Shutdown(ctxZamkniecia)
 	if errors.Is(err, context.DeadlineExceeded) {
 		slog.Warn("przerywam niedokończone żądania")

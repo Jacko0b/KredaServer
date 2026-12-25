@@ -1,0 +1,86 @@
+// Pokój: jedna otwarta tablica. Jej stan rusza tylko jedna gorutyna, która po kolei wykonuje zlecenia kart.
+
+package pokoj
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"uuid"
+
+	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
+	"github.com/KredaWhiteboard/KredaServer/internal/protokol"
+)
+
+type pokoj struct {
+	magazyn  *magazyn.Magazyn
+	tablica  uuid.UUID
+	zlecenia chan func()
+	zapisy   context.Context // skończony, gdy na zapis nie ma już czasu
+
+	// Wspólne dla wszystkich pokoi.
+	porcje      miejsca
+	poczekalnia *poczekalnia
+
+	// zapis obejmuje zapisanie listy i przekazanie jej innym. Dzięki temu karty dostają zmiany w kolejności wersji,
+	// a czekanie na bazę nie wstrzymuje ruchu na żywo.
+	zapis sync.Mutex
+
+	// Pola niżej rusza tylko gorutyna pokoju.
+	karty     []*karta
+	ostatniNr int64
+}
+
+func nowyPokoj(zapisy context.Context, m *magazyn.Magazyn, porcje miejsca, poczekalnia *poczekalnia, tablica uuid.UUID) *pokoj {
+	p := &pokoj{
+		magazyn: m, tablica: tablica, zlecenia: make(chan func()), zapisy: zapisy, porcje: porcje, poczekalnia: poczekalnia,
+	}
+	go func() {
+		for zlecenie := range p.zlecenia {
+			zlecenie()
+		}
+	}()
+	return p
+}
+
+// zlec przekazuje pracę gorutynie pokoju. Wraca, gdy ją przyjęła, więc następne zlecenie wykona się później.
+func (p *pokoj) zlec(zlecenie func()) {
+	p.zlecenia <- zlecenie
+}
+
+// zamknij wolno wywołać dopiero, gdy żadna karta nie korzysta z pokoju.
+func (p *pokoj) zamknij() {
+	close(p.zlecenia)
+}
+
+// zapisz czeka na zapis listy, a potem potwierdza ją autorowi i przekazuje oglądającym. Lista odebrana przed
+// rozłączeniem autora zapisuje się i dociera do innych mimo rozłączenia, chyba że serwer kończy pracę i brakuje czasu.
+func (p *pokoj) zapisz(autor *karta, lista protokol.ListaZmian) {
+	p.zapis.Lock()
+	defer p.zapis.Unlock()
+	zapis, err := p.magazyn.Zapisz(p.zapisy, doZapisu(p.tablica, autor.osoba.konto, lista))
+	switch {
+	case err == nil:
+		p.zlec(func() { p.oglosZapis(autor, lista, zapis) })
+	case errors.Is(err, magazyn.ErrBrakElementu), errors.Is(err, magazyn.ErrElementIstnieje), errors.Is(err, magazyn.ErrZaDuzaLista):
+		autor.odrzuc(lista.ID, err)
+	default:
+		autor.zawiedz("zapis listy zmian", err)
+	}
+}
+
+func doZapisu(tablica uuid.UUID, autor int64, lista protokol.ListaZmian) magazyn.Lista {
+	l := magazyn.Lista{ID: lista.ID, Tablica: tablica, Autor: autor}
+	for _, z := range lista.Zmiany {
+		l.Zmiany = append(l.Zmiany, magazyn.Zmiana{
+			Operacja: magazyn.Operacja(z.Operacja),
+			Element: magazyn.Element{
+				ID:     z.Element.ID,
+				Rodzaj: z.Element.Rodzaj,
+				Obrys:  magazyn.Obrys(z.Element.Obrys),
+				Wyglad: z.Element.Wyglad,
+			},
+		})
+	}
+	return l
+}

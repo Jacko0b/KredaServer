@@ -30,9 +30,9 @@ type zlecenie struct {
 }
 
 type wynikListy struct {
-	wersja int64
-	wpisy  int // koszt listy, także odrzuconej
-	err    error
+	zapis Zapis
+	wpisy int // koszt listy, także odrzuconej
+	err   error
 }
 
 func nowyZapisujacy(baza *sql.DB) *zapisujacy {
@@ -41,29 +41,32 @@ func nowyZapisujacy(baza *sql.DB) *zapisujacy {
 	return z
 }
 
-// Zapisz zapisuje całą listę albo nic i zwraca wersję tablicy po niej. Powtórzona lista niczego nie zmienia
-// i zwraca tę samą wersję. Po przerwaniu ctx nie wiadomo, czy lista się zapisała, więc trzeba ją wysłać ponownie.
-func (m *Magazyn) Zapisz(ctx context.Context, l Lista) (int64, error) {
+// Zapisz zapisuje całą listę albo nic. Powtórzona lista niczego nie zmienia i zwraca tę samą wersję. Po przerwaniu ctx
+// nie wiadomo, czy lista się zapisała, więc trzeba ją wysłać ponownie.
+func (m *Magazyn) Zapisz(ctx context.Context, l Lista) (Zapis, error) {
 	return m.zapisujacy.zapisz(ctx, l)
 }
 
-func (z *zapisujacy) zapisz(ctx context.Context, l Lista) (int64, error) {
+func (z *zapisujacy) zapisz(ctx context.Context, l Lista) (Zapis, error) {
 	z.trwajace.RLock()
 	defer z.trwajace.RUnlock()
 	if z.zamkniety {
-		return 0, ErrZamkniety
+		return Zapis{}, ErrZamkniety
+	}
+	if err := ctx.Err(); err != nil { // select niżej mógłby mimo to oddać listę wolnemu zapisującemu
+		return Zapis{}, err
 	}
 	wynik := make(chan wynikListy, 1) // miejsce na wynik, na który po przerwaniu ctx nikt już nie czeka
 	select {
 	case z.kolejka <- zlecenie{lista: l, wynik: wynik}:
 	case <-ctx.Done():
-		return 0, ctx.Err()
+		return Zapis{}, ctx.Err()
 	}
 	select {
 	case w := <-wynik:
-		return w.wersja, w.err
+		return w.zapis, w.err
 	case <-ctx.Done():
-		return 0, ctx.Err()
+		return Zapis{}, ctx.Err()
 	}
 }
 
@@ -145,12 +148,12 @@ func zapiszOsobno(ctx context.Context, tx *sql.Tx, l Lista, teraz time.Time) (wy
 	if _, err := tx.ExecContext(ctx, "SAVEPOINT lista"); err != nil {
 		return wynikListy{}, err
 	}
-	wersja, wpisy, errListy := zapiszListe(ctx, tx, l, teraz)
+	zapis, wpisy, errListy := zapiszListe(ctx, tx, l, teraz)
 	if errListy != nil {
 		if _, err := tx.ExecContext(ctx, "ROLLBACK TO lista"); err != nil {
 			return wynikListy{}, errors.Join(errListy, err)
 		}
 	}
 	_, err := tx.ExecContext(ctx, "RELEASE lista")
-	return wynikListy{wersja: wersja, wpisy: wpisy, err: errListy}, err
+	return wynikListy{zapis: zapis, wpisy: wpisy, err: errListy}, err
 }

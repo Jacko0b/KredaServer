@@ -26,10 +26,11 @@ func dodanieDuzych(tablica uuid.UUID, ile int) Lista {
 func zapiszListy(t *testing.T, m *Magazyn, listy ...Lista) (wersja int64) {
 	t.Helper()
 	for _, l := range listy {
-		var err error
-		if wersja, err = m.Zapisz(t.Context(), l); err != nil {
+		zapis, err := m.Zapisz(t.Context(), l)
+		if err != nil {
 			t.Fatal(err)
 		}
+		wersja = zapis.Wersja
 	}
 	return wersja
 }
@@ -80,7 +81,7 @@ func TestListaPonadLimitNieZapisujeNiczego(t *testing.T) {
 		if !errors.Is(err, ErrZaDuzaLista) {
 			t.Errorf("%s: błąd %v, a miał być ErrZaDuzaLista", nazwa, err)
 		}
-		o, err := m.CzytajKawalek(t.Context(), id, Kawalek{}, wersja)
+		o, err := m.CzytajKawalek(t.Context(), id, Kawalek{}, Postep{Od: wersja})
 		if err != nil || o.Wersja != wersja || len(o.Elementy)+len(o.Usuniete) > 0 {
 			t.Errorf("%s: po odrzuceniu różnice %+v i błąd %v, a miało ich nie być", nazwa, o, err)
 		}
@@ -149,7 +150,7 @@ func TestZalegloscSladowZnikaPorcjami(t *testing.T) {
 		for wersja := przedUsunieciami; wersja <= poUsunieciach; wersja++ {
 			sprawdzCzytajacego(t, m, id, wersja, usuniecia[wersja-przedUsunieciami:])
 		}
-		o, err := m.CzytajKawalek(t.Context(), id, Kawalek{}, przedUsunieciami)
+		o, err := m.CzytajKawalek(t.Context(), id, Kawalek{}, Postep{Od: przedUsunieciami})
 		if err != nil || !o.OdNowa {
 			t.Errorf("wersja sprzed skasowanych śladów: OdNowa %t i błąd %v, a miała być prośba o wczytanie od nowa", o.OdNowa, err)
 		}
@@ -160,7 +161,7 @@ func TestZalegloscSladowZnikaPorcjami(t *testing.T) {
 // późniejszych usunięciach.
 func sprawdzCzytajacego(t *testing.T, m *Magazyn, tablica uuid.UUID, wersja int64, pozniejsze []Lista) {
 	t.Helper()
-	o, err := m.CzytajKawalek(t.Context(), tablica, Kawalek{}, wersja)
+	o, err := m.CzytajKawalek(t.Context(), tablica, Kawalek{}, Postep{Od: wersja})
 	if err != nil {
 		t.Fatal(err)
 	}

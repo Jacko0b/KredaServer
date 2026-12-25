@@ -28,9 +28,10 @@ const (
 
 // tablica to otwarty magazyn z jedną tablicą i autorem.
 type tablica struct {
-	t         *testing.T
-	m         *magazyn.Magazyn
-	id, autor uuid.UUID
+	t     *testing.T
+	m     *magazyn.Magazyn
+	id    uuid.UUID
+	autor int64
 }
 
 func nowaTablica(t *testing.T) tablica {
@@ -50,7 +51,7 @@ func nowaTablica(t *testing.T) tablica {
 // inna zakłada drugą tablicę w tym samym magazynie.
 func (b tablica) inna() tablica {
 	b.t.Helper()
-	b.id, b.autor = magazyn.DodajTablice(b.t, b.m), uuid.NewV4()
+	b.id, b.autor = magazyn.DodajTablice(b.t, b.m), b.autor+1
 	return b
 }
 
@@ -60,11 +61,11 @@ func (b tablica) lista(zmiany ...magazyn.Zmiana) magazyn.Lista {
 
 func (b tablica) wyslij(l magazyn.Lista) int64 {
 	b.t.Helper()
-	wersja, err := b.m.Zapisz(b.t.Context(), l)
+	zapis, err := b.m.Zapisz(b.t.Context(), l)
 	if err != nil {
 		b.t.Fatal(err)
 	}
-	return wersja
+	return zapis.Wersja
 }
 
 func (b tablica) zapisz(zmiany ...magazyn.Zmiana) int64 {
@@ -74,7 +75,7 @@ func (b tablica) zapisz(zmiany ...magazyn.Zmiana) int64 {
 
 func (b tablica) czytaj(x, y, od int64) magazyn.Odczyt {
 	b.t.Helper()
-	o, err := b.m.CzytajKawalek(b.t.Context(), b.id, magazyn.Kawalek{X: x, Y: y}, od)
+	o, err := b.m.CzytajKawalek(b.t.Context(), b.id, magazyn.Kawalek{X: x, Y: y}, magazyn.Postep{Od: od})
 	if err != nil {
 		b.t.Fatal(err)
 	}
@@ -191,6 +192,30 @@ func TestKreskaPrzezTrzyKawalkiPrzenosiSie(t *testing.T) {
 	b.ma(0, 5)
 	b.roznice(0, 5, v2, nil, []uuid.UUID{e.ID})
 	b.roznice(0, 5, v3, nil, nil)
+}
+
+func TestZapisPodajeKolejnoscIKawalkiPrzedIPo(t *testing.T) {
+	b := nowaTablica(t)
+	e, inny := element(100, 100, 200, 200), element(100, 100, 200, 200)
+	przeniesiony := e
+	przeniesiony.Obrys = magazyn.Obrys{X0: bok, Y0: 0, X1: 2 * bok, Y1: 0}
+	l := b.lista(dodanie(e), dodanie(inny), zmiana(przeniesiony), usuniecie(e.ID))
+	zapis, err := b.m.Zapisz(t.Context(), l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chce := magazyn.Zapis{Wersja: 1, Skutki: []magazyn.Skutek{
+		{Kolejnosc: 1, Kawalki: []string{"0,0"}},
+		{Kolejnosc: 2, Kawalki: []string{"0,0"}},
+		{Kolejnosc: 1, Kawalki: []string{"0,0", "1,0", "2,0"}},
+		{Kolejnosc: 1, Kawalki: []string{"1,0", "2,0"}},
+	}}
+	if !reflect.DeepEqual(zapis, chce) {
+		t.Errorf("wynik zapisu %+v, a miał być %+v", zapis, chce)
+	}
+	if powtorka, err := b.m.Zapisz(t.Context(), l); err != nil || !reflect.DeepEqual(powtorka, magazyn.Zapis{Wersja: 1}) {
+		t.Errorf("powtórzona lista: %+v i błąd %v, a miała być sama wersja", powtorka, err)
+	}
 }
 
 func TestElementWiekszyNiz64KawalkiLadujeSieZawsze(t *testing.T) {
@@ -425,11 +450,11 @@ func TestRownoczesneListy(t *testing.T) {
 		e := element(100, 100, 200, 200)
 		dobre = append(dobre, e.ID)
 		grupa.Go(func() {
-			wersja, err := b.m.Zapisz(t.Context(), b.lista(dodanie(e)))
+			zapis, err := b.m.Zapisz(t.Context(), b.lista(dodanie(e)))
 			if err != nil {
 				t.Error(err)
 			}
-			wersje[i] = wersja
+			wersje[i] = zapis.Wersja
 		})
 		// Błędna lista czekająca razem z dobrymi nie może ich zepsuć ani zapisać swojej połowy.
 		grupa.Go(func() {

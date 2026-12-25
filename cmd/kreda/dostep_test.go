@@ -55,6 +55,7 @@ func TestDostepDoWszystkichAdresow(t *testing.T) {
 	wzorce := serwer.Wzorce()
 	for _, wymagany := range []string{
 		"POST /api/logowanie", wylogowanie, "GET /api/tablice", "POST /api/tablice", "GET /api/tablice/{id}",
+		"GET /api/tablice/{id}/ws",
 		"POST /api/konta", "POST /api/dolaczenie",
 		"GET /api/tablice/{id}/zaproszenia", "POST /api/tablice/{id}/zaproszenia",
 		"DELETE /api/tablice/{id}/zaproszenia/{zaproszenie}",

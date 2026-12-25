@@ -1,4 +1,5 @@
-// Testy planów zapytań: zapis ma szukać po indeksie, żeby duża tablica nie spowalniała zapisów na wszystkich.
+// Testy planów zapytań: zapis ma szukać po indeksie, żeby duża tablica nie spowalniała zapisów na wszystkich,
+// a odczyt porcji nie może za każdym razem sortować całego kawałka.
 
 package magazyn
 
@@ -23,6 +24,19 @@ func TestZapisSzukaKawalkowPoIndeksie(t *testing.T) {
 		if plan := planZapytania(t, m, p.polecenie, p.argumenty); !slices.Contains(plan, p.chce) {
 			t.Errorf("%s: plan\n%s\na miał zawierać\n%s", nazwa, strings.Join(plan, "\n"), p.chce)
 		}
+	}
+}
+
+func TestOdczytPorcjiNiczegoNieSortuje(t *testing.T) {
+	plan := planZapytania(t, otworz(t, nowyFolder(t)), wpisyPoKolei, 5)
+	for _, krok := range plan {
+		if strings.Contains(krok, "TEMP B-TREE") || strings.HasPrefix(krok, "SCAN") {
+			t.Errorf("plan\n%s\nzawiera %q", strings.Join(plan, "\n"), krok)
+		}
+	}
+	const chce = "SEARCH k USING PRIMARY KEY (tablica=? AND kawalek=? AND element>?)"
+	if !slices.Contains(plan, chce) {
+		t.Errorf("plan\n%s\na miał zawierać\n%s", strings.Join(plan, "\n"), chce)
 	}
 }
 

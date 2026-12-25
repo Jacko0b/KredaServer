@@ -14,7 +14,7 @@ type Konta struct {
 	hasla      hasla
 	zakladanie miejsca // jedno: konta z zaproszeń powstają po kolei, więc logowanie ma zawsze drugie miejsce na skrót
 	hamulec    *hamulec
-	obecni     sync.Map // zbiór *obecnosc: osoby, które czekają na wiadomość o usunięciu z tablicy
+	obecni     sync.Map // zbiór *Obecnosc: osoby, które trzymają otwartą tablicę
 }
 
 // Nowe zwraca serwis kont na otwartym magazynie.

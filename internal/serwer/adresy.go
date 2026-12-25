@@ -32,6 +32,7 @@ func (a api) adresy() []adres {
 		{"GET /api/tablice", a.zalogowany(a.mojeTablice)},
 		{"POST /api/tablice", a.zalogowany(a.utworzTablice)},
 		{"GET /api/tablice/{id}", a.czlonek(a.pobierzTablice)},
+		{"GET /api/tablice/{id}/ws", a.czlonek(a.rozmowa)},
 		{"GET /api/tablice/{id}/zaproszenia", a.wlasciciel(a.zaproszenia)},
 		{"POST /api/tablice/{id}/zaproszenia", a.wlasciciel(a.zapros)},
 		{"DELETE /api/tablice/{id}/zaproszenia/{zaproszenie}", a.wlasciciel(a.cofnijZaproszenie)},
@@ -73,12 +74,8 @@ func (a api) zalogowany(obsluz func(http.ResponseWriter, *http.Request, konta.Os
 		// Odpowiedź dotyczy tej osoby, więc przeglądarka nie może jej pokazać następnej.
 		w.Header().Set("Cache-Control", "no-store")
 		osoba, err := a.konta.Rozpoznaj(r.Context(), kluczSesji(r))
-		if errors.Is(err, konta.ErrBrakSesji) {
-			http.Error(w, "Zaloguj się", http.StatusUnauthorized)
-			return
-		}
 		if err != nil {
-			bladSerwera(w, "sprawdzanie sesji", err)
+			odmowDostepu(w, "sprawdzanie sesji", err)
 			return
 		}
 		obsluz(w, r, osoba)
@@ -96,16 +93,24 @@ func (a api) czlonek(obsluz func(http.ResponseWriter, *http.Request, konta.Przep
 			return
 		}
 		przepustka, err := a.konta.WydajPrzepustke(r.Context(), osoba, id)
-		if errors.Is(err, konta.ErrBrakTablicy) {
-			http.Error(w, "Nie ma takiej tablicy", http.StatusNotFound)
-			return
-		}
 		if err != nil {
-			bladSerwera(w, "sprawdzanie praw do tablicy", err)
+			odmowDostepu(w, "sprawdzanie praw do tablicy", err)
 			return
 		}
 		obsluz(w, r, przepustka)
 	})
+}
+
+// odmowDostepu odpowiada na błąd sprawdzania sesji albo praw do tablicy.
+func odmowDostepu(w http.ResponseWriter, co string, err error) {
+	switch {
+	case errors.Is(err, konta.ErrBrakSesji):
+		http.Error(w, "Zaloguj się", http.StatusUnauthorized)
+	case errors.Is(err, konta.ErrBrakTablicy):
+		http.Error(w, "Nie ma takiej tablicy", http.StatusNotFound)
+	default:
+		bladSerwera(w, co, err)
+	}
 }
 
 // wlasciciel wpuszcza właściciela tablicy {id}. Zwykły członek i tak wie, że ona istnieje, więc dostaje 403, a nie 404.

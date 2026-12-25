@@ -141,10 +141,13 @@ func TestDaneZostajaPoPonownymOtwarciu(t *testing.T) {
 
 func TestUstawieniaPolaczen(t *testing.T) {
 	m := otworz(t, nowyFolder(t))
-	for nazwa, baza := range map[string]*sql.DB{"zapis": m.zapis, "odczyt": m.odczyt} {
-		for ustawienie, chce := range map[string]string{"journal_mode": "wal", "foreign_keys": "1", "cache_size": "-8192"} {
+	for nazwa, polaczenie := range map[string]struct {
+		baza  *sql.DB
+		bufor string
+	}{"zapis": {m.zapis, "-2048"}, "odczyt": {m.odczyt, "-6144"}} {
+		for ustawienie, chce := range map[string]string{"journal_mode": "wal", "foreign_keys": "1", "cache_size": polaczenie.bufor} {
 			var jest string
-			if err := baza.QueryRowContext(t.Context(), "PRAGMA "+ustawienie).Scan(&jest); err != nil {
+			if err := polaczenie.baza.QueryRowContext(t.Context(), "PRAGMA "+ustawienie).Scan(&jest); err != nil {
 				t.Fatal(err)
 			}
 			if jest != chce {

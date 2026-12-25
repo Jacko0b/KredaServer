@@ -17,7 +17,15 @@ func osobaTestowa(t *testing.T, k *Konta, nick string) Osoba {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Osoba{id: konto.ID, nick: nick}
+	klucz, err := k.nowaSesja(t.Context(), konto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	osoba, err := k.Rozpoznaj(t.Context(), klucz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return osoba
 }
 
 func przepustka(t *testing.T, k *Konta, osoba Osoba, tablica uuid.UUID) Przepustka {
@@ -72,16 +80,8 @@ func TestTylkoWlascicielZarzadzaTablica(t *testing.T) {
 func TestUsuniecieKonczyKontekstTylkoTejOsoby(t *testing.T) {
 	k := noweKonta(t)
 	wlasciciel, czlonek := tablicaZCzlonkiem(t, k)
-	ctxWlasciciela, wyszedl, err := k.DopokiCzlonek(t.Context(), wlasciciel)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer wyszedl()
-	ctxCzlonka, wyszedlCzlonek, err := k.DopokiCzlonek(t.Context(), czlonek)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer wyszedlCzlonek()
+	ctxWlasciciela, _ := dopokiMaPrawo(t, k, wlasciciel)
+	ctxCzlonka, _ := dopokiMaPrawo(t, k, czlonek)
 
 	if err := k.UsunCzlonka(t.Context(), wlasciciel, wlasciciel.osoba.id); !errors.Is(err, ErrWlascicielZostaje) {
 		t.Errorf("usunięcie właściciela: %v", err)
@@ -95,10 +95,10 @@ func TestUsuniecieKonczyKontekstTylkoTejOsoby(t *testing.T) {
 	if ctxCzlonka.Err() == nil || ctxWlasciciela.Err() != nil {
 		t.Errorf("po usunięciu członka: członek %v, właściciel %v", ctxCzlonka.Err(), ctxWlasciciela.Err())
 	}
-	if _, _, err := k.DopokiCzlonek(t.Context(), czlonek); !errors.Is(err, ErrBrakTablicy) {
+	if _, _, err := k.DopokiMaPrawo(t.Context(), czlonek); !errors.Is(err, ErrBrakTablicy) {
 		t.Errorf("przepustka sprzed usunięcia: %v", err)
 	}
-	if _, _, err := k.DopokiCzlonek(t.Context(), Przepustka{}); !errors.Is(err, ErrPustaPrzepustka) {
+	if _, _, err := k.DopokiMaPrawo(t.Context(), Przepustka{}); !errors.Is(err, ErrPustaPrzepustka) {
 		t.Errorf("pusta przepustka: %v", err)
 	}
 }

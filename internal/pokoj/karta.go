@@ -1,0 +1,173 @@
+// Karta: jedno połączenie WebSocket. Czyta wiadomości, wysyła to, co czeka w kolejce, i pilnuje, czy druga strona żyje.
+
+package pokoj
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+	"uuid"
+
+	"github.com/coder/websocket"
+
+	"github.com/KredaWhiteboard/KredaServer/internal/protokol"
+)
+
+const (
+	coIlePodtrzymanie = 20 * time.Second       // tyle samo jest na odpowiedź
+	czasPozegnania    = 500 * time.Millisecond // potem serwer zrywa połączenie bez czekania na odpowiedź
+)
+
+// Koniec ctx nie może przerywać samych operacji na połączeniu, bo biblioteka zerwałaby je bez podania powodu. Dlatego
+// dostają one context.WithoutCancel, a te, które się zablokują, kończy Rozmawiaj po czasPozegnania.
+type karta struct {
+	ctx        context.Context // trwa tak długo jak rozmowa
+	przerwij   context.CancelCauseFunc
+	polaczenie *websocket.Conn
+	pokoj      *pokoj
+	osoba      *osoba
+	kolejka    *kolejka
+
+	doWczytania     chan struct{} // karta czeka na porcję kawałka
+	porcjaWyslana   chan struct{} // ma miejsce na jedyną porcję w kolejce, więc wysyłanie na nic tu nie czeka
+	koniecWysylania chan struct{} // zamknięty, gdy karta nic już nie wyśle
+
+	// Pola niżej rusza tylko gorutyna pokoju.
+	nr               int64
+	oglada           map[string]bool // nazwy kawałków, o których zmianach karta ma wiedzieć
+	prosby           []prosba
+	widok            *protokol.Widok
+	kawalkiPodKursor []string
+}
+
+func nowaKarta(ctx context.Context, przerwij context.CancelCauseFunc, polaczenie *websocket.Conn, p *pokoj, o *osoba) *karta {
+	return &karta{
+		ctx:             ctx,
+		przerwij:        przerwij,
+		polaczenie:      polaczenie,
+		pokoj:           p,
+		osoba:           o,
+		kolejka:         p.poczekalnia.nowaKolejka(o, przerwij),
+		doWczytania:     make(chan struct{}, 1),
+		porcjaWyslana:   make(chan struct{}, 1),
+		koniecWysylania: make(chan struct{}),
+	}
+}
+
+// rozmawiaj wraca, gdy połączenie jest zamknięte i nic już dla tej karty nie pracuje.
+func (k *karta) rozmawiaj(odezwalaSie func()) {
+	defer k.kolejka.zamknij()
+	k.pokoj.zlec(func() { k.pokoj.dodaj(k) })
+	defer k.pokoj.zlec(func() { k.pokoj.usun(k) })
+
+	var grupa sync.WaitGroup
+	defer grupa.Wait()
+	grupa.Go(k.wysylaj)
+	grupa.Go(k.wczytuj)
+	grupa.Go(k.podtrzymuj)
+	grupa.Go(func() {
+		<-k.ctx.Done()
+		zegnaj(k.ctx, k.polaczenie)
+	})
+	k.czytaj(odezwalaSie)
+}
+
+// czytaj po końcu rozmowy nadal odbiera, ale już pomija wiadomości: przeglądarka musi odpowiedzieć na pożegnanie.
+// Kończy się dopiero z połączeniem.
+func (k *karta) czytaj(odezwalaSie func()) {
+	for {
+		_, dane, err := k.polaczenie.Read(context.WithoutCancel(k.ctx))
+		if err != nil {
+			k.przerwij(err)
+			return
+		}
+		if k.ctx.Err() != nil {
+			continue
+		}
+		if !k.osoba.tempo.wolno(time.Now()) {
+			k.przerwij(errZaCzesto)
+			continue
+		}
+		odezwalaSie()
+		k.obsluz(dane)
+	}
+}
+
+func (k *karta) obsluz(dane []byte) {
+	wiadomosc, err := protokol.Czytaj(dane)
+	if err != nil {
+		lista, _ := wiadomosc.(protokol.ListaZmian) // inne wiadomości nie mają identyfikatora
+		k.odrzuc(lista.ID, err)
+		return
+	}
+	switch w := wiadomosc.(type) {
+	case protokol.ListaZmian:
+		k.pokoj.zapisz(k, w)
+	case protokol.Kawalki:
+		k.pokoj.zlec(func() { k.pokoj.pokazuj(k, w) })
+	case protokol.Punkty:
+		k.pokoj.zlec(func() { k.pokoj.przekazPunkty(k, w) })
+	case protokol.Kursor:
+		k.pokoj.zlec(func() { k.pokoj.przekazKursor(k, w) })
+	case protokol.Widok:
+		k.pokoj.zlec(func() { k.pokoj.przekazWidok(k, w) })
+	}
+}
+
+func (k *karta) odrzuc(lista uuid.UUID, powod error) {
+	k.wyslij(protokol.KodujBlad(lista, powod.Error()))
+}
+
+// wyslij ustawia w kolejce wiadomość, której nie wolno pominąć. Przyjmuje wprost wynik funkcji protokol.Koduj….
+func (k *karta) wyslij(dane []byte, err error) {
+	if err != nil {
+		k.zawiedz("kodowanie wiadomości", err)
+		return
+	}
+	k.kolejka.dodaj(wiadomosc{dane: dane})
+}
+
+// zawiedz rozłącza kartę po błędzie serwera, żeby po powrocie poprosiła o wszystko jeszcze raz.
+func (k *karta) zawiedz(co string, err error) {
+	if k.ctx.Err() == nil { // po końcu rozmowy przerwane zapytania są zwyczajne
+		slog.Error(co, "blad", err)
+	}
+	k.przerwij(errBladSerwera)
+}
+
+func (k *karta) wysylaj() {
+	defer close(k.koniecWysylania)
+	for {
+		w, jest := k.kolejka.pierwsza(k.ctx)
+		if !jest {
+			return
+		}
+		if err := k.polaczenie.Write(context.WithoutCancel(k.ctx), websocket.MessageText, w.dane); err != nil {
+			k.przerwij(err)
+			return
+		}
+		k.kolejka.wyslana()
+		if w.porcja {
+			k.porcjaWyslana <- struct{}{}
+		}
+	}
+}
+
+func (k *karta) podtrzymuj() {
+	zegar := time.NewTicker(coIlePodtrzymanie)
+	defer zegar.Stop()
+	for {
+		select {
+		case <-k.ctx.Done():
+			return
+		case <-zegar.C:
+			ctx, anuluj := context.WithTimeout(context.WithoutCancel(k.ctx), coIlePodtrzymanie)
+			err := k.polaczenie.Ping(ctx)
+			anuluj()
+			if err != nil {
+				k.przerwij(errMilczy)
+			}
+		}
+	}
+}

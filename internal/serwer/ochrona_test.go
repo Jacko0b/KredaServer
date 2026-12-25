@@ -1,4 +1,4 @@
-// Testy odmowy zmian z obcych stron.
+// Testy odmowy zmian i WebSocketu z obcych stron.
 
 package serwer
 
@@ -35,6 +35,17 @@ func TestZmianyTylkoZWlasnychAdresow(t *testing.T) {
 		h.ServeHTTP(w, r)
 		if w.Code != p.chce {
 			t.Errorf("%s z %q: status %d, a miał być %d", p.metoda, p.zrodlo, w.Code, p.chce)
+		}
+	}
+
+	for zrodlo, chce := range map[string]int{wlasny: http.StatusNoContent, "http://obcy.test": http.StatusForbidden, "": http.StatusForbidden} {
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
+		r.Header.Set("Upgrade", "websocket")
+		r.Header.Set("Origin", zrodlo)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != chce {
+			t.Errorf("WebSocket z %q: status %d, a miał być %d", zrodlo, w.Code, chce)
 		}
 	}
 }

@@ -3,6 +3,7 @@
 package konta
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -97,27 +98,45 @@ func (k *Konta) nowaSesja(ctx context.Context, konto magazyn.Konto) (string, err
 	return klucz, err
 }
 
-// Rozpoznaj zamienia klucz z przeglądarki na osobę albo zwraca ErrBrakSesji.
+// Rozpoznaj zamienia klucz z przeglądarki na osobę albo zwraca ErrBrakSesji. Liczy się jako użycie sesji.
 func (k *Konta) Rozpoznaj(ctx context.Context, klucz string) (Osoba, error) {
-	skrot, teraz := skrotKlucza(klucz), time.Now()
-	sesja, err := k.magazyn.ZnajdzSesje(ctx, skrot, teraz.Add(-waznoscSesji))
-	if errors.Is(err, magazyn.ErrBrak) {
-		return Osoba{}, ErrBrakSesji
-	}
+	skrot := skrotKlucza(klucz)
+	sesja, err := k.waznaSesja(ctx, skrot)
 	if err != nil {
 		return Osoba{}, err
 	}
-	if teraz.Sub(sesja.Uzyto) > dokladnoscUzycia {
-		if err := k.magazyn.OdnotujUzycie(ctx, skrot, teraz); err != nil {
-			return Osoba{}, err
-		}
+	if err := k.odnotujUzycie(ctx, skrot, sesja.Uzyto); err != nil {
+		return Osoba{}, err
 	}
 	return Osoba{id: sesja.Konto, nick: sesja.Nick, sesja: skrot}, nil
 }
 
-// Wyloguj kończy tę sesję, przez którą osoba przyszła. Pozostałe jej sesje działają dalej.
+// waznaSesja tylko sprawdza sesję i jej nie przedłuża.
+func (k *Konta) waznaSesja(ctx context.Context, skrot []byte) (magazyn.Sesja, error) {
+	sesja, err := k.magazyn.ZnajdzSesje(ctx, skrot, time.Now().Add(-waznoscSesji))
+	if errors.Is(err, magazyn.ErrBrak) {
+		return magazyn.Sesja{}, ErrBrakSesji
+	}
+	return sesja, err
+}
+
+// odnotujUzycie przedłuża ważność sesji, licząc od teraz.
+func (k *Konta) odnotujUzycie(ctx context.Context, skrot []byte, poprzednie time.Time) error {
+	teraz := time.Now()
+	if teraz.Sub(poprzednie) <= dokladnoscUzycia {
+		return nil
+	}
+	return k.magazyn.OdnotujUzycie(ctx, skrot, teraz)
+}
+
+// Wyloguj kończy tę sesję, przez którą osoba przyszła, razem z jej kontekstami z DopokiMaPrawo. Pozostałe sesje
+// tej osoby działają dalej.
 func (k *Konta) Wyloguj(ctx context.Context, osoba Osoba) error {
-	return k.magazyn.UsunSesje(ctx, osoba.sesja)
+	if err := k.magazyn.UsunSesje(ctx, osoba.sesja); err != nil {
+		return err
+	}
+	k.przerwijObecnych(func(o Przepustka) bool { return bytes.Equal(o.osoba.sesja, osoba.sesja) })
+	return nil
 }
 
 // nowyKlucz losuje klucz sesji albo zaproszenia. W bazie zostaje tylko jego skrót.

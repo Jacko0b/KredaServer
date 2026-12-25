@@ -19,12 +19,13 @@ func zNaglowkami(dalej http.Handler) http.Handler {
 	})
 }
 
-// zmianyTylkoZ przepuszcza odczyt, a każde inne żądanie tylko z nagłówkiem Origin z listy.
-// Przeglądarka zawsze go wysyła przy zmianach, więc jego brak też oznacza odmowę.
+// zmianyTylkoZ przepuszcza odczyt, a każde inne żądanie tylko z nagłówkiem Origin z listy. WebSocket zaczyna się od GET,
+// ale pozwala zmieniać, więc nie jest odczytem. Przeglądarka zawsze wysyła przy nich Origin, więc jego brak też oznacza odmowę.
 func zmianyTylkoZ(adresy []string, dalej http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		odczyt := r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions
-		if !odczyt && !slices.Contains(adresy, r.Header.Get("Origin")) {
+		zmianaProtokolu := len(r.Header.Values("Upgrade")) > 0
+		if (!odczyt || zmianaProtokolu) && !slices.Contains(adresy, r.Header.Get("Origin")) {
 			http.Error(w, "Zmiany są przyjmowane tylko ze strony Kredy", http.StatusForbidden)
 			return
 		}

@@ -46,7 +46,7 @@ func TestZamknietyMagazynMaWszystkiePrzyjeteListy(t *testing.T) {
 		t.Errorf("zapis po zamknięciu: błąd %v, a miał być ErrZamkniety", err)
 	}
 
-	o, err := otworz(t, folder).CzytajKawalek(t.Context(), id, Kawalek{}, 0)
+	o, err := otworz(t, folder).CzytajKawalek(t.Context(), id, Kawalek{}, Postep{Od: 0})
 	if err != nil || len(o.Elementy) != przyjete {
 		t.Errorf("w bazie jest %d kresek (błąd %v), a potwierdzonych było %d", len(o.Elementy), err, przyjete)
 	}
@@ -78,11 +78,11 @@ func TestOdrzuconeListy(t *testing.T) {
 func TestWersjaZPrzyszlosciCzytaKawalekOdNowa(t *testing.T) {
 	m := otworz(t, nowyFolder(t))
 	id := DodajTablice(t, m)
-	wersja, err := m.Zapisz(t.Context(), listaZKreska(id))
+	zapis, err := m.Zapisz(t.Context(), listaZKreska(id))
 	if err != nil {
 		t.Fatal(err)
 	}
-	o, err := m.CzytajKawalek(t.Context(), id, Kawalek{}, wersja+1)
+	o, err := m.CzytajKawalek(t.Context(), id, Kawalek{}, Postep{Od: zapis.Wersja + 1})
 	if err != nil || !o.OdNowa || len(o.Elementy) != 1 {
 		t.Errorf("odczyt %+v i błąd %v, a miał być cały kawałek", o, err)
 	}

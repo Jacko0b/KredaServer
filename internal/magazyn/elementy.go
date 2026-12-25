@@ -25,7 +25,8 @@ const (
 const (
 	zostawSlady = `
 		UPDATE kawalki INDEXED BY kawalki_elementu SET wersja = ?, odszedl = ?
-		WHERE tablica = ? AND element = ? AND odszedl IS NULL`
+		WHERE tablica = ? AND element = ? AND odszedl IS NULL
+		RETURNING kawalek`
 	// Pełna kolejność sprawia, że oba polecenia niżej wybierają te same ślady, także przy równym czasie odejścia.
 	porcjaStarychSladow = `
 		SELECT tablica, kawalek, element, wersja FROM kawalki INDEXED BY kawalki_slady
@@ -52,7 +53,7 @@ type Element struct {
 	Rodzaj    string
 	Obrys     Obrys
 	Kolejnosc int64 // element z większą leży wyżej
-	Autor     uuid.UUID
+	Autor     int64 // numer konta
 	Wersja    int64 // wersja tablicy po ostatniej zmianie elementu
 	Wyglad    json.RawMessage
 }
@@ -75,45 +76,59 @@ type Zmiana struct {
 
 // Lista zapisuje się w całości albo wcale. Lista o tym samym ID zapisuje się na tablicy tylko raz.
 type Lista struct {
-	ID, Tablica, Autor uuid.UUID
-	Zmiany             []Zmiana
+	ID, Tablica uuid.UUID
+	Autor       int64 // numer konta
+	Zmiany      []Zmiana
+}
+
+// Zapis to wynik zapisanej listy. Lista wysłana ponownie ma tylko Wersja, bo nic nowego się nie stało.
+type Zapis struct {
+	Wersja int64    // wersja tablicy po tej liście
+	Skutki []Skutek // po jednym na zmianę, w tej samej kolejności
+}
+
+// Skutek mówi, co po zmianie jednego elementu trzeba przekazać oglądającym.
+type Skutek struct {
+	Kolejnosc int64
+	Kawalki   []string // stare i nowe kawałki elementu, nazwane jak w Obrys.Kawalki
 }
 
 // zapisListy to to, co wspólne dla wszystkich zmian jednej listy.
 type zapisListy struct {
 	tx      *sql.Tx
 	tablica uuid.UUID
-	autor   uuid.UUID
+	autor   int64
 	wersja  int64
 	teraz   int64 // sekundy od 1970 roku
 	wpisy   int   // ile wpisów w kawałkach lista już wstawiła lub zamieniła w ślady
+	skutki  []Skutek
 }
 
-// zapiszListe zwraca wersję tablicy po tej liście i liczbę zmienionych wpisów w kawałkach, także przy błędzie.
+// zapiszListe zwraca wynik zapisu i liczbę zmienionych wpisów w kawałkach, także przy błędzie.
 // Przy błędzie wywołujący wycofuje to, co lista zdążyła zmienić.
-func zapiszListe(ctx context.Context, tx *sql.Tx, l Lista, teraz time.Time) (wersja int64, wpisy int, err error) {
+func zapiszListe(ctx context.Context, tx *sql.Tx, l Lista, teraz time.Time) (zapis Zapis, wpisy int, err error) {
 	z := zapisListy{tx: tx, tablica: l.Tablica, autor: l.Autor, teraz: teraz.Unix()}
 	err = tx.QueryRowContext(ctx, "SELECT wersja FROM listy WHERE tablica = ? AND id = ?", z.tablica, l.ID).
 		Scan(&z.wersja)
 	if !errors.Is(err, sql.ErrNoRows) {
-		return z.wersja, 0, err // lista jest już zapisana albo baza zwróciła błąd
+		return Zapis{Wersja: z.wersja}, 0, err // lista jest już zapisana albo baza zwróciła błąd
 	}
 	err = tx.QueryRowContext(ctx, "UPDATE tablice SET wersja = wersja + 1 WHERE id = ? RETURNING wersja", z.tablica).
 		Scan(&z.wersja)
 	if err != nil {
-		return 0, 0, fmt.Errorf("tablica %s: %w", z.tablica, err)
+		return Zapis{}, 0, fmt.Errorf("tablica %s: %w", z.tablica, err)
 	}
 	for i, zmiana := range l.Zmiany {
 		if err := z.wykonaj(ctx, zmiana); err != nil {
-			return 0, z.wpisy, fmt.Errorf("zmiana %d: %w", i+1, err)
+			return Zapis{}, z.wpisy, fmt.Errorf("zmiana %d: %w", i+1, err)
 		}
 		// Limit jest sprawdzany w trakcie, bo dopiero baza wie, w ilu kawałkach był element zmieniany lub usuwany.
 		if z.wpisy > maksWpisow {
-			return 0, z.wpisy, ErrZaDuzaLista
+			return Zapis{}, z.wpisy, ErrZaDuzaLista
 		}
 	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO listy (tablica, id, wersja) VALUES (?, ?, ?)", z.tablica, l.ID, z.wersja)
-	return z.wersja, z.wpisy, err
+	return Zapis{Wersja: z.wersja, Skutki: z.skutki}, z.wpisy, err
 }
 
 func (z *zapisListy) wykonaj(ctx context.Context, zmiana Zmiana) error {
@@ -130,7 +145,7 @@ func (z *zapisListy) wykonaj(ctx context.Context, zmiana Zmiana) error {
 }
 
 func (z *zapisListy) dodaj(ctx context.Context, e Element) error {
-	err := z.zmienWiersz(ctx, ErrElementIstnieje, `
+	kolejnosc, err := z.zmienWiersz(ctx, ErrElementIstnieje, `
 		INSERT INTO elementy (tablica, id, rodzaj, x0, y0, x1, y1, autor, wersja, wyglad, kolejnosc)
 		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
 			(SELECT coalesce(max(kolejnosc), 0) + 1 FROM elementy WHERE tablica = ?1))
@@ -139,64 +154,75 @@ func (z *zapisListy) dodaj(ctx context.Context, e Element) error {
 	if err != nil {
 		return err
 	}
+	z.skutki = append(z.skutki, Skutek{Kolejnosc: kolejnosc, Kawalki: e.Obrys.Kawalki()})
 	return z.wstawDoKawalkow(ctx, e)
 }
 
 func (z *zapisListy) zmien(ctx context.Context, e Element) error {
-	err := z.zmienWiersz(ctx, ErrBrakElementu, `
+	kolejnosc, err := z.zmienWiersz(ctx, ErrBrakElementu, `
 		UPDATE elementy SET rodzaj = ?, x0 = ?, y0 = ?, x1 = ?, y1 = ?, wersja = ?, wyglad = ?
 		WHERE tablica = ? AND id = ?`,
 		e.Rodzaj, e.Obrys.X0, e.Obrys.Y0, e.Obrys.X1, e.Obrys.Y1, z.wersja, string(e.Wyglad), z.tablica, e.ID)
 	if err != nil {
 		return err
 	}
-	if err := z.zabierzZKawalkow(ctx, e.ID); err != nil {
+	stare, err := z.zabierzZKawalkow(ctx, e.ID)
+	if err != nil {
 		return err
 	}
+	z.skutki = append(z.skutki, Skutek{Kolejnosc: kolejnosc, Kawalki: append(stare, e.Obrys.Kawalki()...)})
 	return z.wstawDoKawalkow(ctx, e)
 }
 
 func (z *zapisListy) usun(ctx context.Context, id uuid.UUID) error {
-	err := z.zmienWiersz(ctx, ErrBrakElementu, "DELETE FROM elementy WHERE tablica = ? AND id = ?", z.tablica, id)
+	kolejnosc, err := z.zmienWiersz(ctx, ErrBrakElementu, "DELETE FROM elementy WHERE tablica = ? AND id = ?", z.tablica, id)
 	if err != nil {
 		return err
 	}
-	return z.zabierzZKawalkow(ctx, id)
+	stare, err := z.zabierzZKawalkow(ctx, id)
+	z.skutki = append(z.skutki, Skutek{Kolejnosc: kolejnosc, Kawalki: stare})
+	return err
 }
 
-// zmienWiersz wykonuje polecenie dotyczące jednego elementu i zwraca podany błąd, gdy nie zmieniło ono niczego.
-func (z *zapisListy) zmienWiersz(ctx context.Context, gdyNic error, polecenie string, argumenty ...any) error {
-	wynik, err := z.tx.ExecContext(ctx, polecenie, argumenty...)
+// zmienWiersz wykonuje polecenie dotyczące jednego elementu i zwraca jego kolejność albo podany błąd, gdy polecenie
+// nie zmieniło niczego.
+func (z *zapisListy) zmienWiersz(ctx context.Context, gdyNic error, polecenie string, argumenty ...any) (kolejnosc int64, err error) {
+	err = z.tx.QueryRowContext(ctx, polecenie+" RETURNING kolejnosc", argumenty...).Scan(&kolejnosc)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, gdyNic
+	}
+	return kolejnosc, err
+}
+
+// zabierzZKawalkow zostawia ślad w każdym kawałku, w którym element był, zwraca te kawałki i dolicza je do kosztu listy.
+func (z *zapisListy) zabierzZKawalkow(ctx context.Context, id uuid.UUID) (stare []string, err error) {
+	wiersze, err := z.tx.QueryContext(ctx, zostawSlady, z.wersja, z.teraz, z.tablica, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if ile, err := wynik.RowsAffected(); err != nil || ile > 0 {
-		return err
+	defer func() { _ = wiersze.Close() }() // błąd odczytu zwraca Err
+	for wiersze.Next() {
+		var kawalek string
+		if err := wiersze.Scan(&kawalek); err != nil {
+			return nil, err
+		}
+		stare = append(stare, kawalek)
 	}
-	return gdyNic
+	z.wpisy += len(stare)
+	return stare, wiersze.Err()
 }
 
-// zabierzZKawalkow zostawia ślad w każdym kawałku, w którym element był.
-func (z *zapisListy) zabierzZKawalkow(ctx context.Context, id uuid.UUID) error {
-	return z.zmienWpisy(ctx, zostawSlady, z.wersja, z.teraz, z.tablica, id)
-}
-
-// wstawDoKawalkow zamienia też ślad na zwykły wpis, gdy element wraca do kawałka.
+// wstawDoKawalkow zamienia też ślad na zwykły wpis, gdy element wraca do kawałka. Wstawione wpisy dolicza do kosztu listy.
 func (z *zapisListy) wstawDoKawalkow(ctx context.Context, e Element) error {
-	kawalki, err := json.Marshal(e.Obrys.kawalki())
+	kawalki, err := json.Marshal(e.Obrys.Kawalki())
 	if err != nil {
 		return err
 	}
 	// Bez WHERE SQLite wziąłby ON CONFLICT za warunek złączenia.
-	return z.zmienWpisy(ctx, `
+	wynik, err := z.tx.ExecContext(ctx, `
 		INSERT INTO kawalki (tablica, kawalek, element, wersja) SELECT ?, value, ?, ? FROM json_each(?) WHERE true
 		ON CONFLICT DO UPDATE SET wersja = excluded.wersja, odszedl = NULL`,
 		z.tablica, e.ID, z.wersja, string(kawalki))
-}
-
-// zmienWpisy wykonuje polecenie na tabeli kawalki i dolicza zmienione wiersze do kosztu listy.
-func (z *zapisListy) zmienWpisy(ctx context.Context, polecenie string, argumenty ...any) error {
-	wynik, err := z.tx.ExecContext(ctx, polecenie, argumenty...)
 	if err != nil {
 		return err
 	}
