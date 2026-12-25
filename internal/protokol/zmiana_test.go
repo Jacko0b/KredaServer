@@ -49,6 +49,7 @@ func TestPoprawnaListaZmian(t *testing.T) {
 		"dodanie":        lista(dodanie),
 		"zmiana":         lista(strings.Replace(dodanie, "dodaj", "zmien", 1)),
 		"usunięcie":      lista(`{"operacja":"usun","id":` + id + `}`),
+		"przywrócenie":   lista(`{"operacja":"dodaj","id":` + id + `}`),
 		"kilka zmian":    lista(dodanie, `{"operacja":"usun","id":`+id+`}`),
 		"tysiąc punktów": lista(zle(t, przesuniecia, punkty(1000))),
 		"sam punkt":      lista(zle(t, przesuniecia, `"przesuniecia":[]`)),
@@ -80,6 +81,8 @@ func TestOdrzuconaListaZmian(t *testing.T) {
 		"za duże krycie":           zle(t, `"krycie":100`, `"krycie":101`),
 		"zmiana bez elementu":      `{"operacja":"zmien"}`,
 		"usunięcie bez elementu":   `{"operacja":"usun"}`,
+		"dodanie bez elementu":     `{"operacja":"dodaj"}`,
+		"zmiana z samym id":        `{"operacja":"zmien","id":` + id + `}`,
 		"jedna błędna wśród wielu": dodanie + "," + zle(t, `"kreska"`, `"banan"`),
 	}
 	for nazwa, zmiana := range przypadki {

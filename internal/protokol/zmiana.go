@@ -19,7 +19,8 @@ const (
 	Usun  Operacja = "usun"
 )
 
-// Zmiana to jedna operacja na jednym elemencie. Przy Usun element ma tylko identyfikator.
+// Zmiana to jedna operacja na jednym elemencie. Przy Usun element ma tylko identyfikator, a przy Dodaj, które przywraca
+// usunięty element, nie ma rodzaju ani wyglądu.
 type Zmiana struct {
 	Operacja Operacja
 	Element  Element
@@ -67,16 +68,17 @@ func czytajJednaZmiane(dane []byte) (Zmiana, error) {
 	if err := dekoduj(dane, &surowa); err != nil {
 		return Zmiana{}, err
 	}
-	switch surowa.Operacja {
-	case Dodaj, Zmien:
+	przywraca := surowa.Operacja == Dodaj && surowa.Element == nil
+	switch {
+	case surowa.Operacja == Usun, przywraca:
+		id, err := czytajID(surowa.ID)
+		return Zmiana{Operacja: surowa.Operacja, Element: Element{ID: id}}, err
+	case surowa.Operacja == Dodaj, surowa.Operacja == Zmien:
 		if surowa.Element == nil {
 			return Zmiana{}, errors.New("brakuje elementu")
 		}
 		element, err := czytajElement(surowa.Element)
 		return Zmiana{Operacja: surowa.Operacja, Element: element}, err
-	case Usun:
-		id, err := czytajID(surowa.ID)
-		return Zmiana{Operacja: Usun, Element: Element{ID: id}}, err
 	default:
 		return Zmiana{}, errors.New("nieznana operacja")
 	}

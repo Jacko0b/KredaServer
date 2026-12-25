@@ -141,6 +141,10 @@ func usuniecie(id uuid.UUID) magazyn.Zmiana {
 	return magazyn.Zmiana{Operacja: magazyn.Usun, Element: magazyn.Element{ID: id}}
 }
 
+func przywrocenie(id uuid.UUID) magazyn.Zmiana {
+	return magazyn.Zmiana{Operacja: magazyn.Dodaj, Element: magazyn.Element{ID: id}}
+}
+
 func TestElementWracaTakiJakZapisany(t *testing.T) {
 	b := nowaTablica(t)
 	pierwszy, drugi := element(100, 100, 200, 200), element(100, 100, 200, 200)
@@ -208,7 +212,7 @@ func TestZapisPodajeKolejnoscIKawalkiPrzedIPo(t *testing.T) {
 		{Kolejnosc: 1, Kawalki: []string{"0,0"}},
 		{Kolejnosc: 2, Kawalki: []string{"0,0"}},
 		{Kolejnosc: 1, Kawalki: []string{"0,0", "1,0", "2,0"}},
-		{Kolejnosc: 1, Kawalki: []string{"1,0", "2,0"}},
+		{Kawalki: []string{"1,0", "2,0"}},
 	}}
 	if !reflect.DeepEqual(zapis, chce) {
 		t.Errorf("wynik zapisu %+v, a miał być %+v", zapis, chce)
@@ -230,8 +234,8 @@ func TestUsuniecieBrakujacegoElementuNieBlokujeResztyListy(t *testing.T) {
 	}
 	chce := magazyn.Zapis{Wersja: v + 1, Skutki: []magazyn.Skutek{
 		{},
-		{Kolejnosc: 2, Kawalki: []string{"0,0"}},
-		{Kolejnosc: 1, Kawalki: []string{"0,0"}},
+		{Kawalki: []string{"0,0"}},
+		{Kolejnosc: 3, Kawalki: []string{"0,0"}}, // nad usuniętymi, które mogą jeszcze wrócić
 	}}
 	if !reflect.DeepEqual(zapis, chce) {
 		t.Errorf("wynik zapisu %+v, a miał być %+v", zapis, chce)
@@ -385,7 +389,7 @@ func TestRozniceDajaTenSamStanCoPelnyOdczyt(t *testing.T) {
 		return magazyn.Obrys{X0: min(x0, x1), Y0: min(y0, y1), X1: max(x0, x1), Y1: max(y0, y1)}
 	}
 
-	var zywe []magazyn.Element
+	var zywe, usuniete []magazyn.Element
 	kopie := map[magazyn.Kawalek]*kopia{}
 	for x := range int64(7) {
 		for y := range int64(7) {
@@ -411,7 +415,7 @@ func TestRozniceDajaTenSamStanCoPelnyOdczyt(t *testing.T) {
 	for range 200 {
 		var zmiany []magazyn.Zmiana
 		for range 1 + los(5) {
-			switch co := los(4); {
+			switch co := los(5); {
 			case co < 2 || len(zywe) == 0:
 				e := element(0, 0, 0, 0)
 				e.Obrys = obrys()
@@ -421,9 +425,15 @@ func TestRozniceDajaTenSamStanCoPelnyOdczyt(t *testing.T) {
 				i := los(int64(len(zywe)))
 				zywe[i].Obrys = obrys()
 				zmiany = append(zmiany, zmiana(zywe[i]))
+			case co == 3 && len(usuniete) > 0:
+				i := los(int64(len(usuniete)))
+				zmiany = append(zmiany, przywrocenie(usuniete[i].ID))
+				zywe = append(zywe, usuniete[i])
+				usuniete = slices.Delete(usuniete, int(i), int(i)+1)
 			default:
 				i := los(int64(len(zywe)))
 				zmiany = append(zmiany, usuniecie(zywe[i].ID))
+				usuniete = append(usuniete, zywe[i])
 				zywe = slices.Delete(zywe, int(i), int(i)+1)
 			}
 		}
