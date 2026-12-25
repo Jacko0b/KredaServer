@@ -79,16 +79,3 @@ func (m *Magazyn) Sprawdz(ctx context.Context) error {
 	var ile int
 	return m.odczyt.QueryRowContext(ctx, "SELECT count(*) FROM migracje").Scan(&ile)
 }
-
-// wTransakcji zapisuje wszystko, co zrobi podana funkcja, albo nic.
-func wTransakcji(ctx context.Context, baza *sql.DB, zapisz func(*sql.Tx) error) error {
-	tx, err := baza.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }() // po udanym Commit nic nie robi
-	if err := zapisz(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
-}

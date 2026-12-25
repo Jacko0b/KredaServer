@@ -36,7 +36,7 @@ type CzlonekTablicy struct {
 // DodajTablice zapisuje nową, pustą tablicę razem z jej właścicielem.
 func (m *Magazyn) DodajTablice(ctx context.Context, id uuid.UUID, wlasciciel int64) error {
 	return wTransakcji(ctx, m.zapis, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO tablice (id) VALUES (?)", id.String()); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO tablice (id) VALUES (?)", id); err != nil {
 			return err
 		}
 		return wstawCzlonka(ctx, tx, id, wlasciciel, Wlasciciel)
@@ -51,24 +51,15 @@ func wstawCzlonka(ctx context.Context, tx *sql.Tx, tablica uuid.UUID, konto int6
 
 // CzlonkowieTablicy zwraca najpierw właściciela, a potem pozostałych w kolejności dołączania.
 func (m *Magazyn) CzlonkowieTablicy(ctx context.Context, tablica uuid.UUID) ([]CzlonekTablicy, error) {
-	wiersze, err := m.odczyt.QueryContext(ctx, `
+	return zbierz(ctx, m.odczyt, odczytajCzlonka, `
 		SELECT konta.id, nick, rola FROM czlonkowie JOIN konta ON konta.id = czlonkowie.konto
 		WHERE tablica = ?
 		ORDER BY rola = ? DESC, czlonkowie.rowid`, tablica, Wlasciciel)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = wiersze.Close() }() // błąd odczytu zwraca Err
+}
 
-	var czlonkowie []CzlonekTablicy
-	for wiersze.Next() {
-		var c CzlonekTablicy
-		if err := wiersze.Scan(&c.Konto, &c.Nick, &c.Rola); err != nil {
-			return nil, err
-		}
-		czlonkowie = append(czlonkowie, c)
-	}
-	return czlonkowie, wiersze.Err()
+func odczytajCzlonka(wiersz *sql.Rows) (c CzlonekTablicy, err error) {
+	err = wiersz.Scan(&c.Konto, &c.Nick, &c.Rola)
+	return c, err
 }
 
 // UsunCzlonka zabiera osobie dostęp do tablicy. Właściciela nie usuwa, a gdy osoby na niej nie ma, nic nie robi.
@@ -82,42 +73,29 @@ func (m *Magazyn) UsunCzlonka(ctx context.Context, tablica uuid.UUID, konto int6
 func (m *Magazyn) RolaNaTablicy(ctx context.Context, tablica uuid.UUID, konto int64) (Rola, error) {
 	var rola Rola
 	err := m.odczyt.QueryRowContext(ctx,
-		"SELECT rola FROM czlonkowie WHERE tablica = ? AND konto = ?", tablica.String(), konto).Scan(&rola)
+		"SELECT rola FROM czlonkowie WHERE tablica = ? AND konto = ?", tablica, konto).Scan(&rola)
 	return rola, brakZamiastPustego(err)
 }
 
 // NazwaTablicy zwraca ErrBrak, gdy tablicy nie ma.
 func (m *Magazyn) NazwaTablicy(ctx context.Context, tablica uuid.UUID) (string, error) {
 	var nazwa string
-	err := m.odczyt.QueryRowContext(ctx, "SELECT nazwa FROM tablice WHERE id = ?", tablica.String()).Scan(&nazwa)
+	err := m.odczyt.QueryRowContext(ctx, "SELECT nazwa FROM tablice WHERE id = ?", tablica).Scan(&nazwa)
 	return nazwa, brakZamiastPustego(err)
 }
 
 // TabliceOsoby zwraca tablice, których ta osoba jest członkiem, od najnowszej.
 func (m *Magazyn) TabliceOsoby(ctx context.Context, konto int64) ([]Tablica, error) {
-	wiersze, err := m.odczyt.QueryContext(ctx, `
+	return zbierz(ctx, m.odczyt, odczytajTablice, `
 		SELECT tablice.id, nazwa, rola, utworzono
 		FROM czlonkowie JOIN tablice ON tablice.id = czlonkowie.tablica
 		WHERE konto = ?
 		ORDER BY utworzono DESC, tablice.rowid DESC`, konto)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = wiersze.Close() }() // błąd odczytu zwraca Err
+}
 
-	tablice := []Tablica{}
-	for wiersze.Next() {
-		var t Tablica
-		var id string
-		var utworzono int64
-		if err := wiersze.Scan(&id, &t.Nazwa, &t.Rola, &utworzono); err != nil {
-			return nil, err
-		}
-		if t.ID, err = uuid.Parse(id); err != nil {
-			return nil, err
-		}
-		t.Utworzono = time.Unix(utworzono, 0).UTC()
-		tablice = append(tablice, t)
-	}
-	return tablice, wiersze.Err()
+func odczytajTablice(wiersz *sql.Rows) (t Tablica, err error) {
+	var utworzono int64
+	err = wiersz.Scan(&t.ID, &t.Nazwa, &t.Rola, &utworzono)
+	t.Utworzono = time.Unix(utworzono, 0).UTC()
+	return t, err
 }
