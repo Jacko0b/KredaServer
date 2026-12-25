@@ -111,6 +111,7 @@ type odebrana struct {
 	OdNowa   bool
 	Dalej    bool
 	Elementy []struct{ ID string }
+	Zmiany   []struct{ Operacja, ID string }
 }
 
 // odbierz zwraca pierwszą wiadomość podanego typu i pomija wcześniejsze.
@@ -147,11 +148,15 @@ func dodanie() string {
 	return listaKresek(uuid.NewV4(), 1, 5000, "")
 }
 
+func dodanaKreska(id uuid.UUID, x int64, przesuniecia string) string {
+	return fmt.Sprintf(`{"operacja":"dodaj","element":{"id":%q,"rodzaj":"kreska","x":%d,"y":5000,`+
+		`"przesuniecia":[%s],"kolor":"#000000","grubosc":40,"krycie":100}}`, id, x, przesuniecia)
+}
+
 func listaKresek(lista uuid.UUID, ile int, x int64, przesuniecia string) string {
 	zmiany := make([]string, ile)
 	for i := range zmiany {
-		zmiany[i] = fmt.Sprintf(`{"operacja":"dodaj","element":{"id":%q,"rodzaj":"kreska","x":%d,"y":5000,`+
-			`"przesuniecia":[%s],"kolor":"#000000","grubosc":40,"krycie":100}}`, uuid.NewV4(), x, przesuniecia)
+		zmiany[i] = dodanaKreska(uuid.NewV4(), x, przesuniecia)
 	}
 	return fmt.Sprintf(`{"typ":"zmiana","id":%q,"zmiany":[%s]}`, lista, strings.Join(zmiany, ","))
 }
@@ -284,7 +289,7 @@ func TestBladListyMaJejIdentyfikatorARozmowaTrwa(t *testing.T) {
 	p, przepustka := nowePokoje(t)
 	b := polacz(t, p, przepustka)
 	lista := uuid.NewV4().String()
-	for nazwa, zmiana := range map[string]string{"zły kształt": `{"operacja":"wymaz"}`, "brak elementu": `{"operacja":"usun","id":"` + lista + `"}`} {
+	for nazwa, zmiana := range map[string]string{"zły kształt": `{"operacja":"wymaz"}`, "brak elementu": strings.Replace(dodanaKreska(uuid.NewV4(), 5000, ""), "dodaj", "zmien", 1)} {
 		b.wyslij(`{"typ":"zmiana","id":"` + lista + `","zmiany":[` + zmiana + `]}`)
 		if blad := b.odbierz("blad"); blad.ID != lista || blad.Powod == "" {
 			t.Errorf("%s: %+v, a miał być powód i identyfikator %s", nazwa, blad, lista)
@@ -292,6 +297,28 @@ func TestBladListyMaJejIdentyfikatorARozmowaTrwa(t *testing.T) {
 	}
 	b.wyslij(dodanie())
 	b.odbierz("potwierdzenie")
+}
+
+func TestPoUsunieciuBrakujacegoElementuInniDostajaWlasciweZmiany(t *testing.T) {
+	t.Parallel()
+	p, przepustka := nowePokoje(t)
+	autor, oglada := polacz(t, p, przepustka), polacz(t, p, przepustka)
+	oglada.wyslij(patrzTu)
+	oglada.odbierz("kawalek")
+	lista := func(zmiany ...string) string {
+		return fmt.Sprintf(`{"typ":"zmiana","id":%q,"zmiany":[%s]}`, uuid.NewV4(), strings.Join(zmiany, ","))
+	}
+	usuniecie := func(id uuid.UUID) string { return fmt.Sprintf(`{"operacja":"usun","id":%q}`, id) }
+	jest := uuid.NewV4()
+	autor.wyslij(lista(dodanaKreska(jest, 5000, "")))
+	oglada.odbierz("zmiana")
+
+	autor.wyslij(lista(usuniecie(uuid.NewV4()), usuniecie(jest)))
+
+	zmiany := oglada.odbierz("zmiana").Zmiany
+	if len(zmiany) != 1 || zmiany[0].Operacja != "usun" || zmiany[0].ID != jest.String() {
+		t.Errorf("zmiany %+v, a miało być samo usunięcie %s", zmiany, jest)
+	}
 }
 
 func TestUzyciemJestWiadomoscANieSamoPolaczenie(t *testing.T) {

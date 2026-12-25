@@ -84,7 +84,7 @@ type Lista struct {
 // Zapis to wynik zapisanej listy. Lista wysłana ponownie ma tylko Wersja, bo nic nowego się nie stało.
 type Zapis struct {
 	Wersja int64    // wersja tablicy po tej liście
-	Skutki []Skutek // po jednym na zmianę, w tej samej kolejności
+	Skutki []Skutek // po jednym na zmianę, w tej samej kolejności. Pusty, gdy usuwanego elementu nie było.
 }
 
 // Skutek mówi, co po zmianie jednego elementu trzeba przekazać oglądającym.
@@ -100,11 +100,11 @@ type zapisListy struct {
 	autor   int64
 	wersja  int64
 	teraz   int64 // sekundy od 1970 roku
-	wpisy   int   // ile wpisów w kawałkach lista już wstawiła lub zamieniła w ślady
+	wpisy   int   // koszt listy: wpisy w kawałkach wstawione i zamienione w ślady oraz usunięcia, które niczego nie znalazły
 	skutki  []Skutek
 }
 
-// zapiszListe zwraca wynik zapisu i liczbę zmienionych wpisów w kawałkach, także przy błędzie.
+// zapiszListe zwraca wynik zapisu i koszt listy, także przy błędzie.
 // Przy błędzie wywołujący wycofuje to, co lista zdążyła zmienić.
 func zapiszListe(ctx context.Context, tx *sql.Tx, l Lista, teraz time.Time) (zapis Zapis, wpisy int, err error) {
 	z := zapisListy{tx: tx, tablica: l.Tablica, autor: l.Autor, teraz: teraz.Unix()}
@@ -174,8 +174,15 @@ func (z *zapisListy) zmien(ctx context.Context, e Element) error {
 	return z.wstawDoKawalkow(ctx, e)
 }
 
+// usun pomija element, którego nie ma, bo ktoś mógł go właśnie usunąć. Pusty skutek zostaje, żeby następne pasowały
+// numerem do swoich zmian. Samo szukanie liczy się jak jeden wpis, bo inaczej transakcja z takich list nie miałaby końca.
 func (z *zapisListy) usun(ctx context.Context, id uuid.UUID) error {
 	kolejnosc, err := z.zmienWiersz(ctx, ErrBrakElementu, "DELETE FROM elementy WHERE tablica = ? AND id = ?", z.tablica, id)
+	if errors.Is(err, ErrBrakElementu) {
+		z.skutki = append(z.skutki, Skutek{})
+		z.wpisy++
+		return nil
+	}
 	if err != nil {
 		return err
 	}
