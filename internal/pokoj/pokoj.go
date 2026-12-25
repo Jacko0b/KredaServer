@@ -12,6 +12,10 @@ import (
 	"github.com/KredaWhiteboard/KredaServer/internal/protokol"
 )
 
+// maksPrzywracan ogranicza, ile list z przywróconymi elementami serwer naraz zapisuje i rozsyła. Każda może mieć w pamięci
+// kilka MB, a bez tego limitu jedna transakcja zebrałaby je ze wszystkich tablic.
+const maksPrzywracan = 2
+
 type pokoj struct {
 	magazyn  *magazyn.Magazyn
 	tablica  uuid.UUID
@@ -19,8 +23,9 @@ type pokoj struct {
 	zapisy   context.Context // skończony, gdy na zapis nie ma już czasu
 
 	// Wspólne dla wszystkich pokoi.
-	porcje      miejsca
-	poczekalnia *poczekalnia
+	porcje       miejsca
+	przywracania miejsca
+	poczekalnia  *poczekalnia
 
 	// zapis obejmuje zapisanie listy i przekazanie jej innym. Dzięki temu karty dostają zmiany w kolejności wersji,
 	// a czekanie na bazę nie wstrzymuje ruchu na żywo.
@@ -31,9 +36,15 @@ type pokoj struct {
 	ostatniNr int64
 }
 
-func nowyPokoj(zapisy context.Context, m *magazyn.Magazyn, porcje miejsca, poczekalnia *poczekalnia, tablica uuid.UUID) *pokoj {
+func nowyPokoj(wspolne *Pokoje, tablica uuid.UUID) *pokoj {
 	p := &pokoj{
-		magazyn: m, tablica: tablica, zlecenia: make(chan func()), zapisy: zapisy, porcje: porcje, poczekalnia: poczekalnia,
+		magazyn:      wspolne.magazyn,
+		tablica:      tablica,
+		zlecenia:     make(chan func()),
+		zapisy:       wspolne.zapisy,
+		porcje:       wspolne.porcje,
+		przywracania: wspolne.przywracania,
+		poczekalnia:  wspolne.poczekalnia,
 	}
 	go func() {
 		for zlecenie := range p.zlecenia {
@@ -58,10 +69,23 @@ func (p *pokoj) zamknij() {
 func (p *pokoj) zapisz(autor *karta, lista protokol.ListaZmian) {
 	p.zapis.Lock()
 	defer p.zapis.Unlock()
+	if lista.Przywraca() {
+		// Dopiero po p.zapis, żeby listy czekające na jedną tablicę nie zajmowały miejsc pozostałym.
+		if err := p.przywracania.zajmij(p.zapisy); err != nil {
+			autor.zawiedz("czekanie na przywracanie", err)
+			return
+		}
+		defer p.przywracania.zwolnij()
+	}
 	zapis, err := p.magazyn.Zapisz(p.zapisy, doZapisu(p.tablica, autor.osoba.konto, lista))
 	switch {
 	case err == nil:
-		p.zlec(func() { p.oglosZapis(autor, lista, zapis) })
+		ogloszony := make(chan struct{})
+		p.zlec(func() {
+			defer close(ogloszony)
+			p.oglosZapis(autor, lista, zapis)
+		})
+		<-ogloszony // do tego czasu przywrócone elementy są w pamięci
 	case errors.Is(err, magazyn.ErrBrakElementu), errors.Is(err, magazyn.ErrElementIstnieje), errors.Is(err, magazyn.ErrZaDuzaLista):
 		autor.odrzuc(lista.ID, err)
 	default:

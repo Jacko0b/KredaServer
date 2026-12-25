@@ -167,7 +167,8 @@ kawałek przychodzi od początku.
 ```
 
 **`zmiana`**: zapisana lista innej karty, a z niej tylko zmiany w kawałkach, na które patrzy odbiorca. Zmianę elementu dostają
-patrzący na jego stare i nowe kawałki.
+patrzący na jego stare i nowe kawałki. [Przywrócony](#przywracanie) element przychodzi jako `dodaj`, w całości i z dawną
+`kolejnosc`, więc może leżeć pod innymi.
 
 ```json
 {"typ": "zmiana", "wersja": 43, "zmiany": [
@@ -176,8 +177,9 @@ patrzący na jego stare i nowe kawałki.
   {"operacja": "usun", "id": "7f1f3a52-3c0e-4b3f-8d57-52f5f0a3c9de"}]}
 ```
 
-**`potwierdzenie`**: lista autora jest w bazie. Autor nie dostaje jej jako `zmiana`. `kolejnosc` podaje miejsce dodanych
-i zmienionych elementów. Tego pola nie ma, gdy lista tylko usuwa, i po ponownym wysłaniu tej samej listy.
+**`potwierdzenie`**: lista autora jest w bazie. Autor nie dostaje jej jako `zmiana`. `kolejnosc` podaje miejsce dodanych,
+zmienionych i przywróconych elementów, więc po samym usuwaniu jest pusta. Przywracany element, którego w niej nie ma, nie
+wrócił. Całego pola brakuje tylko po ponownym wysłaniu tej samej listy.
 
 ```json
 {"typ": "potwierdzenie", "id": "0b0e7c5e-8f0a-4d0e-9a53-0d7f2f0c8a11", "wersja": 43,
@@ -233,9 +235,13 @@ Którą wersję kawałka karta zna i może podać w następnej prośbie:
   zerują limitu wiadomości.
 - Na odebranie czeka najwyżej 1 MB wiadomości jednej karty, 3 MB wszystkich kart jednej osoby i 8 MB na całym serwerze, razem
   z porcjami kawałków. Wiadomość liczy się przy każdej karcie osobno, do końca wysyłania.
-- Gdy na kartę czeka więcej niż 64 KB, przepadają jej `punkty`, `kursor`, `widok` i `puls`. Ponad 1 MB serwer ją rozłącza. Gdy limit
-  przekracza osoba, traci tę swoją kartę, która najdłużej nie odebrała żadnej całej wiadomości. Gdy przekracza go serwer, taką
-  kartę traci osoba, na którą czeka najwięcej bajtów. Kto wolno odbiera jedną porcję, nie traci więc przez ten limit
+- Gdy elementy przywrócone jedną listą zajmują ponad 1 MB, serwer rozłącza inne karty, które na nie patrzą. Po powrocie karta
+  dostaje je w porcjach kawałków.
+- Serwer zapisuje i rozsyła naraz najwyżej 2 listy, które coś przywracają, na wszystkich tablicach razem. Następne czekają na
+  swoją kolej.
+- Gdy na kartę czeka więcej niż 64 KB, przepadają jej `punkty`, `kursor`, `widok` i `puls`. Ponad 1 MB serwer ją rozłącza. Gdy
+  limit przekracza osoba, traci tę swoją kartę, która najdłużej nie odebrała żadnej całej wiadomości. Gdy przekracza go serwer,
+  taką kartę traci osoba, na którą czeka najwięcej bajtów. Kto wolno odbiera jedną porcję, nie traci więc przez ten limit
   połączenia, dopóki inni trzymają po dwie, także wtedy, gdy ich karty po rozłączeniu od razu wracają.
 - Porcja kawałka ma około 512 KB. Może być większa najwyżej o jeden element. Naraz czekają na odebranie najwyżej 2 porcje jednej osoby,
   a jej następne karty czekają na swoją kolej. Po rozłączeniu karty porcja liczy się do końca wysyłania.
@@ -292,18 +298,27 @@ Przeglądarka wysyła listę zmian jako jedną [wiadomość](#rozmowa-na-żywo):
 - Lista ma co najmniej jedną zmianę i zapisuje się w całości albo wcale.
 - `id` listy i elementów to UUID nadany przez przeglądarkę. Zapisaną listę można wysłać ponownie z tym samym `id`:
   niczego to nie zmienia, a wynik jest ten sam. Nowa lista potrzebuje nowego `id`.
-- `dodaj` i `zmien` mają cały element. `zmien` zastępuje poprzedni wygląd i położenie. `usun` ma tylko `id` elementu.
-- Zmiana elementu, którego na tej tablicy nie ma, oraz dodanie takiego, który już jest, odrzuca całą listę. Usunięcie
+- `dodaj` i `zmien` mają cały element. `zmien` zastępuje poprzedni wygląd i położenie. `usun` ma tylko `id` elementu,
+  tak samo jak `dodaj`, które [przywraca](#przywracanie) usunięty.
+- Zmiana elementu, którego na tej tablicy nie ma, oraz dodanie całego elementu o `id`, które już jest albo zostało usunięte
+  w ostatnich 7 dniach, odrzuca całą listę. Usunięcie
   elementu, którego nie ma, niczego nie robi i nie przeszkadza reszcie listy, bo dwie osoby mogą usuwać to samo naraz.
 - Każda zapisana lista zwiększa wersję tablicy o 1.
 - Lista może zmienić najwyżej 4096 wpisów elementów w
   [kawałkach](https://github.com/Jacko0b/KredaEnvironment/blob/rozwoj/docs/dane.md#kawałki-i-różnice). `dodaj` liczy kawałki,
-  w których element będzie, `usun` te, w których był, albo jeden, gdy elementu nie ma, a `zmien` stare i nowe. Element
+  w których element będzie, `usun` te, w których był, a `zmien` stare i nowe. Usunięcie i przywrócenie, które nic nie robi,
+  liczy się jak jeden. Element
   w więcej niż 64 kawałkach liczy się jak w jednym, a zmieniany kilka razy liczy się za każdym razem. Większa lista jest
   odrzucana w całości, więc trzeba ją podzielić.
 
 Autora, kolejność, wersję i obrys elementu ustala serwer. Element dodany później leży wyżej, a zmiana nie rusza
 kolejności ani autora.
+
+### Przywracanie
+
+`{"operacja": "dodaj", "id": …}`, bez `element`, przywraca usunięty element z dawnym wyglądem, autorem i kolejnością. Może to
+zrobić tylko osoba, która go usunęła, przez 7 dni. Gdy nie ma czego przywrócić, operacja nic nie robi i nie przeszkadza
+reszcie listy.
 
 ### Kreska
 

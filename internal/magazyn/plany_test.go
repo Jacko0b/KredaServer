@@ -20,6 +20,8 @@ func TestZapisSzukaKawalkowPoIndeksie(t *testing.T) {
 		"początek śladów":            {przesunPoczatekSladow, 2, "SEARCH kawalki USING INDEX kawalki_slady (odszedl<?)"},
 		"wybór śladów do skasowania": {skasujSlady, 2, "SEARCH kawalki USING COVERING INDEX kawalki_slady (odszedl<?)"},
 		"kasowanie śladów":           {skasujSlady, 2, "SEARCH kawalki USING PRIMARY KEY (tablica=? AND kawalek=? AND element=?)"},
+		"kasowanie elementów":        {skasujElementy, 2, "SEARCH e USING COVERING INDEX sqlite_autoindex_elementy_1 (tablica=? AND id=?)"},
+		"wybór dawno usuniętych":     {skasujUsuniete, 2, "SEARCH usuniete USING COVERING INDEX usuniete_kiedy (kiedy<?)"},
 	} {
 		if plan := planZapytania(t, m, p.polecenie, p.argumenty); !slices.Contains(plan, p.chce) {
 			t.Errorf("%s: plan\n%s\na miał zawierać\n%s", nazwa, strings.Join(plan, "\n"), p.chce)

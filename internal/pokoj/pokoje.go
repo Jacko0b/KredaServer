@@ -21,14 +21,15 @@ const (
 
 // Pokoje pamięta otwarte tablice i osoby, które na nich są.
 type Pokoje struct {
-	magazyn     *magazyn.Magazyn
-	rozmowy     sync.WaitGroup
-	koniec      context.Context // skończony, gdy serwer kończy pracę
-	zakoncz     context.CancelFunc
-	zapisy      context.Context // skończony, gdy listy, które jeszcze czekają, mają zostać bez zapisu
-	porzuc      context.CancelFunc
-	porcje      miejsca
-	poczekalnia *poczekalnia
+	magazyn      *magazyn.Magazyn
+	rozmowy      sync.WaitGroup
+	koniec       context.Context // skończony, gdy serwer kończy pracę
+	zakoncz      context.CancelFunc
+	zapisy       context.Context // skończony, gdy listy, które jeszcze czekają, mają zostać bez zapisu
+	porzuc       context.CancelFunc
+	porcje       miejsca
+	przywracania miejsca
+	poczekalnia  *poczekalnia
 
 	blokada sync.Mutex // chroni pola niżej
 	otwarte map[uuid.UUID]*otwarty
@@ -58,15 +59,16 @@ func Nowe(m *magazyn.Magazyn) *Pokoje {
 	koniec, zakoncz := context.WithCancel(context.Background())
 	zapisy, porzuc := context.WithCancel(context.Background())
 	return &Pokoje{
-		magazyn:     m,
-		koniec:      koniec,
-		zakoncz:     zakoncz,
-		zapisy:      zapisy,
-		porzuc:      porzuc,
-		porcje:      make(miejsca, maksPorcji),
-		poczekalnia: nowaPoczekalnia(),
-		otwarte:     map[uuid.UUID]*otwarty{},
-		osoby:       map[int64]*osoba{},
+		magazyn:      m,
+		koniec:       koniec,
+		zakoncz:      zakoncz,
+		zapisy:       zapisy,
+		porzuc:       porzuc,
+		porcje:       make(miejsca, maksPorcji),
+		przywracania: make(miejsca, maksPrzywracan),
+		poczekalnia:  nowaPoczekalnia(),
+		otwarte:      map[uuid.UUID]*otwarty{},
+		osoby:        map[int64]*osoba{},
 	}
 }
 
@@ -126,7 +128,7 @@ func (p *Pokoje) wejdz(przepustka konta.Przepustka) (*otwarty, *osoba, error) {
 
 	pok, jest := p.otwarte[przepustka.Tablica()]
 	if !jest {
-		pok = &otwarty{pokoj: nowyPokoj(p.zapisy, p.magazyn, p.porcje, p.poczekalnia, przepustka.Tablica())}
+		pok = &otwarty{pokoj: nowyPokoj(p, przepustka.Tablica())}
 		p.otwarte[przepustka.Tablica()] = pok
 	}
 	pok.karty++

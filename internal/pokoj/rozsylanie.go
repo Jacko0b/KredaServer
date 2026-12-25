@@ -39,32 +39,39 @@ func (p *pokoj) oglosZapis(autor *karta, lista protokol.ListaZmian, zapis magazy
 	autor.wyslij(protokol.KodujPotwierdzenie(lista.ID, zapis.Wersja, kolejnoscElementow(lista, zapis)))
 
 	zmiany := zapisaneZmiany(lista, zapis)
-	zakodowane := map[string][]byte{} // karty, które widzą te same zmiany, dostają jedną wspólną treść
+	grupy := map[string][]*karta{} // karty, które widzą te same zmiany, dostają jedną wspólną treść
 	for _, k := range p.karty {
 		widoczne, numery := k.widoczneZmiany(zmiany, zapis.Skutki)
 		if k == autor || len(widoczne) == 0 {
 			continue
 		}
-		dane, jest := zakodowane[numery]
-		if !jest {
-			var err error
-			if dane, err = protokol.KodujZmiane(zapis.Wersja, widoczne); err != nil {
-				k.zawiedz("kodowanie zmiany", err)
-				continue
-			}
-			zakodowane[numery] = dane
+		if zapis.BezWygladu {
+			// Zmiana nie zmieściłaby się w kolejce karty. Po powrocie karta dostanie ją w porcjach kawałków.
+			k.przerwij(errNieOdbiera)
+			continue
 		}
-		k.kolejka.dodaj(wiadomosc{dane: dane})
+		grupy[numery] = append(grupy[numery], k)
+	}
+	// Treść grupy trafia do kolejek, zanim powstanie następna, więc poczekalnia ogranicza pamięć na wszystkie naraz.
+	for _, karty := range grupy {
+		widoczne, _ := karty[0].widoczneZmiany(zmiany, zapis.Skutki)
+		dane, err := protokol.KodujZmiane(zapis.Wersja, widoczne)
+		for _, k := range karty {
+			k.wyslij(dane, err)
+		}
 	}
 }
 
-// kolejnoscElementow podaje miejsce dodanych i zmienionych elementów. Lista wysłana ponownie nie ma skutków, więc wynik
-// jest pusty.
+// kolejnoscElementow podaje miejsce dodanych, zmienionych i przywróconych elementów. Lista wysłana ponownie nie ma
+// skutków i dostaje nil.
 func kolejnoscElementow(lista protokol.ListaZmian, zapis magazyn.Zapis) map[uuid.UUID]int64 {
+	if zapis.Skutki == nil {
+		return nil
+	}
 	kolejnosc := map[uuid.UUID]int64{}
 	for i, skutek := range zapis.Skutki {
-		if zmiana := lista.Zmiany[i]; zmiana.Operacja != protokol.Usun {
-			kolejnosc[zmiana.Element.ID] = skutek.Kolejnosc
+		if skutek.Kolejnosc != 0 {
+			kolejnosc[lista.Zmiany[i].Element.ID] = skutek.Kolejnosc
 		}
 	}
 	return kolejnosc
@@ -79,9 +86,12 @@ func zapisaneZmiany(lista protokol.ListaZmian, zapis magazyn.Zapis) []protokol.W
 			zmiany[i] = protokol.WyslanaZmiana{Operacja: protokol.Usun, ID: zmiana.Element.ID}
 			continue
 		}
+		rodzaj, wyglad := zmiana.Element.Rodzaj, zmiana.Element.Wyglad
+		if skutek.Przywrocony != nil {
+			rodzaj, wyglad = skutek.Przywrocony.Rodzaj, skutek.Przywrocony.Wyglad
+		}
 		zmiany[i] = protokol.WyslanaZmiana{Operacja: zmiana.Operacja, Element: &protokol.WyslanyElement{
-			ID: zmiana.Element.ID, Rodzaj: zmiana.Element.Rodzaj, Kolejnosc: skutek.Kolejnosc, Wersja: zapis.Wersja,
-			Wyglad: zmiana.Element.Wyglad,
+			ID: zmiana.Element.ID, Rodzaj: rodzaj, Kolejnosc: skutek.Kolejnosc, Wersja: zapis.Wersja, Wyglad: wyglad,
 		}}
 	}
 	return zmiany
