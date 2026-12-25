@@ -230,6 +230,8 @@ Którą wersję kawałka karta zna i może podać w następnej prośbie:
   z porcjami kawałków. Wiadomość liczy się przy każdej karcie osobno, do końca wysyłania.
 - Gdy elementy przywrócone jedną listą zajmują ponad 1 MB, serwer rozłącza inne karty, które na nie patrzą. Po powrocie karta
   dostaje je w porcjach kawałków.
+- Serwer zapisuje i rozsyła naraz najwyżej 2 listy, które coś przywracają, na wszystkich tablicach razem. Następne czekają na
+  swoją kolej.
 - Gdy na kartę czeka więcej niż 64 KB, przepadają jej `punkty`, `kursor` i `widok`. Ponad 1 MB serwer ją rozłącza. Gdy limit
   przekracza osoba, traci tę swoją kartę, która najdłużej nie odebrała żadnej całej wiadomości. Gdy przekracza go serwer, taką
   kartę traci osoba, na którą czeka najwięcej bajtów. Kto wolno odbiera jedną porcję, nie traci więc przez ten limit

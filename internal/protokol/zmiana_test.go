@@ -60,6 +60,25 @@ func TestPoprawnaListaZmian(t *testing.T) {
 	}
 }
 
+func TestListaPrzywracaTylkoPrzezDodanieBezElementu(t *testing.T) {
+	usuniecie, przywrocenie := `{"operacja":"usun","id":`+id+`}`, `{"operacja":"dodaj","id":`+id+`}`
+	for _, przypadek := range []struct {
+		dane []byte
+		chce bool
+	}{
+		{lista(dodanie, usuniecie), false},
+		{lista(dodanie, usuniecie, przywrocenie), true},
+	} {
+		w, err := protokol.Czytaj(przypadek.dane)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if jest := w.(protokol.ListaZmian).Przywraca(); jest != przypadek.chce {
+			t.Errorf("%s: przywraca %t, a miało być %t", przypadek.dane, jest, przypadek.chce)
+		}
+	}
+}
+
 func TestOdrzuconaListaZmian(t *testing.T) {
 	przypadki := map[string]string{
 		"nieznany rodzaj":          zle(t, `"kreska"`, `"banan"`),

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"uuid"
 )
 
@@ -30,6 +31,12 @@ type Zmiana struct {
 type ListaZmian struct {
 	ID     uuid.UUID
 	Zmiany []Zmiana
+}
+
+// Przywraca mówi, czy lista przywraca choć jeden usunięty element. Jego wygląd zna tylko serwer, więc krótka lista może
+// oznaczać dużo danych.
+func (l ListaZmian) Przywraca() bool {
+	return slices.ContainsFunc(l.Zmiany, func(z Zmiana) bool { return z.Operacja == Dodaj && z.Element.Rodzaj == "" })
 }
 
 // czytajZmiane razem z błędem zwraca listę z samym identyfikatorem, jeśli udało się go odczytać.

@@ -39,7 +39,7 @@ func (p *pokoj) oglosZapis(autor *karta, lista protokol.ListaZmian, zapis magazy
 	autor.wyslij(protokol.KodujPotwierdzenie(lista.ID, zapis.Wersja, kolejnoscElementow(lista, zapis)))
 
 	zmiany := zapisaneZmiany(lista, zapis)
-	zakodowane := map[string][]byte{} // karty, które widzą te same zmiany, dostają jedną wspólną treść
+	grupy := map[string][]*karta{} // karty, które widzą te same zmiany, dostają jedną wspólną treść
 	for _, k := range p.karty {
 		widoczne, numery := k.widoczneZmiany(zmiany, zapis.Skutki)
 		if k == autor || len(widoczne) == 0 {
@@ -50,16 +50,15 @@ func (p *pokoj) oglosZapis(autor *karta, lista protokol.ListaZmian, zapis magazy
 			k.przerwij(errNieOdbiera)
 			continue
 		}
-		dane, jest := zakodowane[numery]
-		if !jest {
-			var err error
-			if dane, err = protokol.KodujZmiane(zapis.Wersja, widoczne); err != nil {
-				k.zawiedz("kodowanie zmiany", err)
-				continue
-			}
-			zakodowane[numery] = dane
+		grupy[numery] = append(grupy[numery], k)
+	}
+	// Treść grupy trafia do kolejek, zanim powstanie następna, więc poczekalnia ogranicza pamięć na wszystkie naraz.
+	for _, karty := range grupy {
+		widoczne, _ := karty[0].widoczneZmiany(zmiany, zapis.Skutki)
+		dane, err := protokol.KodujZmiane(zapis.Wersja, widoczne)
+		for _, k := range karty {
+			k.wyslij(dane, err)
 		}
-		k.kolejka.dodaj(wiadomosc{dane: dane})
 	}
 }
 
