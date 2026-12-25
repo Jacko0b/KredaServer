@@ -188,7 +188,7 @@ i zmienionych elementów. Tego pola nie ma, gdy lista tylko usuwa, i po ponownym
 jeśli dało się go odczytać. Taka lista nie zapisze się także następnym razem, więc nie trzeba jej ponawiać.
 
 ```json
-{"typ": "blad", "id": "0b0e7c5e-8f0a-4d0e-9a53-0d7f2f0c8a11", "powod": "zmiana 1: nie ma takiego elementu"}
+{"typ": "blad", "id": "0b0e7c5e-8f0a-4d0e-9a53-0d7f2f0c8a11", "powod": "zmiana 1: element o tym identyfikatorze już jest"}
 ```
 
 **`punkty`**, **`kursor`** i **`widok`**: ruch innej karty, z takimi samymi polami jak przysłane i jej numerem. Punkty dostają
@@ -278,13 +278,14 @@ Przeglądarka wysyła listę zmian jako jedną [wiadomość](#rozmowa-na-żywo):
 - `id` listy i elementów to UUID nadany przez przeglądarkę. Zapisaną listę można wysłać ponownie z tym samym `id`:
   niczego to nie zmienia, a wynik jest ten sam. Nowa lista potrzebuje nowego `id`.
 - `dodaj` i `zmien` mają cały element. `zmien` zastępuje poprzedni wygląd i położenie. `usun` ma tylko `id` elementu.
-- Zmiana lub usunięcie elementu, którego na tej tablicy nie ma, oraz dodanie takiego, który już jest, odrzuca całą listę.
+- Zmiana elementu, którego na tej tablicy nie ma, oraz dodanie takiego, który już jest, odrzuca całą listę. Usunięcie
+  elementu, którego nie ma, niczego nie robi i nie przeszkadza reszcie listy, bo dwie osoby mogą usuwać to samo naraz.
 - Każda zapisana lista zwiększa wersję tablicy o 1.
 - Lista może zmienić najwyżej 4096 wpisów elementów w
   [kawałkach](https://github.com/Jacko0b/KredaEnvironment/blob/rozwoj/docs/dane.md#kawałki-i-różnice). `dodaj` liczy kawałki,
-  w których element będzie, `usun` te, w których był, a `zmien` jedne i drugie. Element w więcej niż 64 kawałkach liczy się
-  jak w jednym, a zmieniany kilka razy liczy się za każdym razem. Większa lista jest odrzucana w całości, więc trzeba ją
-  podzielić.
+  w których element będzie, `usun` te, w których był, albo jeden, gdy elementu nie ma, a `zmien` stare i nowe. Element
+  w więcej niż 64 kawałkach liczy się jak w jednym, a zmieniany kilka razy liczy się za każdym razem. Większa lista jest
+  odrzucana w całości, więc trzeba ją podzielić.
 
 Autora, kolejność, wersję i obrys elementu ustala serwer. Element dodany później leży wyżej, a zmiana nie rusza
 kolejności ani autora.
