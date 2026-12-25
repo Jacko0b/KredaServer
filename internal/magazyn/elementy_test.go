@@ -218,6 +218,28 @@ func TestZapisPodajeKolejnoscIKawalkiPrzedIPo(t *testing.T) {
 	}
 }
 
+func TestUsuniecieBrakujacegoElementuNieBlokujeResztyListy(t *testing.T) {
+	b := nowaTablica(t)
+	dawny, drugi, nowy := element(100, 100, 200, 200), element(100, 100, 200, 200), element(100, 100, 200, 200)
+	b.zapisz(dodanie(dawny), dodanie(drugi))
+	v := b.zapisz(usuniecie(dawny.ID))
+
+	zapis, err := b.m.Zapisz(t.Context(), b.lista(usuniecie(dawny.ID), usuniecie(drugi.ID), dodanie(nowy)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	chce := magazyn.Zapis{Wersja: v + 1, Skutki: []magazyn.Skutek{
+		{},
+		{Kolejnosc: 2, Kawalki: []string{"0,0"}},
+		{Kolejnosc: 1, Kawalki: []string{"0,0"}},
+	}}
+	if !reflect.DeepEqual(zapis, chce) {
+		t.Errorf("wynik zapisu %+v, a miał być %+v", zapis, chce)
+	}
+	b.ma(0, 0, nowy.ID)
+	b.roznice(0, 0, v, []uuid.UUID{nowy.ID}, []uuid.UUID{drugi.ID})
+}
+
 func TestElementWiekszyNiz64KawalkiLadujeSieZawsze(t *testing.T) {
 	b := nowaTablica(t)
 	graniczny := element(100, 100, 7*bok+100, 7*bok+100) // 8×8 = 64 kawałki
@@ -290,11 +312,14 @@ func TestElementZInnejTablicyNieIstnieje(t *testing.T) {
 	if _, err := b.m.Zapisz(t.Context(), b.lista(zmiana(obcy))); !errors.Is(err, magazyn.ErrBrakElementu) {
 		t.Errorf("zmiana elementu z innej tablicy: błąd %v, a miał być ErrBrakElementu", err)
 	}
-	_, errObcy := b.m.Zapisz(t.Context(), b.lista(usuniecie(e.ID)))
-	_, errBrak := b.m.Zapisz(t.Context(), b.lista(usuniecie(uuid.NewV4())))
-	if fmt.Sprint(errObcy) != fmt.Sprint(errBrak) {
-		t.Errorf("usunięcie cudzego elementu (%v) różni się od usunięcia nieistniejącego (%v)", errObcy, errBrak)
+	obcyZapis, errObcy := b.m.Zapisz(t.Context(), b.lista(usuniecie(e.ID)))
+	brakZapis, errBrak := b.m.Zapisz(t.Context(), b.lista(usuniecie(uuid.NewV4())))
+	brakZapis.Wersja-- // to następna lista
+	if errObcy != nil || errBrak != nil || !reflect.DeepEqual(obcyZapis, brakZapis) {
+		t.Errorf("usunięcie cudzego elementu (%+v, %v) różni się od usunięcia nieistniejącego (%+v, %v)",
+			obcyZapis, errObcy, brakZapis, errBrak)
 	}
+	a.ma(0, 0, e.ID)
 	// Ten sam identyfikator na drugiej tablicy to osobny element.
 	b.zapisz(dodanie(obcy))
 	b.ma(0, 0, e.ID)

@@ -105,6 +105,25 @@ func TestTransakcjaNieBierzeListPonadLimit(t *testing.T) {
 	}
 }
 
+func TestUsunieciaBrakujacychElementowLiczaSieDoLimituTransakcji(t *testing.T) {
+	m := otworz(t, nowyFolder(t))
+	id := DodajTablice(t, m)
+	z := &zapisujacy{baza: m.zapis, kolejka: make(chan zlecenie, 3)}
+	for range cap(z.kolejka) {
+		l := Lista{ID: uuid.NewV4(), Tablica: id}
+		for range maksWpisow / 2 {
+			l.Zmiany = append(l.Zmiany, Zmiana{Operacja: Usun, Element: Element{ID: uuid.NewV4()}})
+		}
+		z.kolejka <- zlecenie{lista: l}
+	}
+	for _, chce := range []int{2, 1} {
+		zlecenia, _, err := z.zapiszRazem(t.Context(), <-z.kolejka)
+		if err != nil || len(zlecenia) != chce {
+			t.Fatalf("w transakcji jest %d list (błąd %v), a miało być %d", len(zlecenia), err, chce)
+		}
+	}
+}
+
 func TestPelnaPorcjaStarychSladowZostawiaMiejsceNaJednaListe(t *testing.T) {
 	m := otworz(t, nowyFolder(t))
 	id := DodajTablice(t, m)
