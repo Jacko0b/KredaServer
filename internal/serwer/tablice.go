@@ -51,5 +51,6 @@ func (a api) pobierzTablice(w http.ResponseWriter, r *http.Request, przepustka k
 	odpowiedzJSON(w, struct {
 		Nazwa string `json:"nazwa"`
 		Rola  string `json:"rola"`
-	}{nazwa, rola})
+		Nick  string `json:"nick"`
+	}{nazwa, rola, przepustka.Nick()})
 }
