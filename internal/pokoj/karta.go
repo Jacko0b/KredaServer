@@ -29,8 +29,9 @@ type karta struct {
 	osoba      *osoba
 	kolejka    *kolejka
 
-	doWczytania   chan struct{} // karta czeka na porcję kawałka
-	porcjaWyslana chan struct{}
+	doWczytania     chan struct{} // karta czeka na porcję kawałka
+	porcjaWyslana   chan struct{} // ma miejsce na jedyną porcję w kolejce, więc wysyłanie na nic tu nie czeka
+	koniecWysylania chan struct{} // zamknięty, gdy karta nic już nie wyśle
 
 	// Pola niżej rusza tylko gorutyna pokoju.
 	nr               int64
@@ -42,14 +43,15 @@ type karta struct {
 
 func nowaKarta(ctx context.Context, przerwij context.CancelCauseFunc, polaczenie *websocket.Conn, p *pokoj, o *osoba) *karta {
 	return &karta{
-		ctx:           ctx,
-		przerwij:      przerwij,
-		polaczenie:    polaczenie,
-		pokoj:         p,
-		osoba:         o,
-		kolejka:       p.poczekalnia.nowaKolejka(o, przerwij),
-		doWczytania:   make(chan struct{}, 1),
-		porcjaWyslana: make(chan struct{}, 1),
+		ctx:             ctx,
+		przerwij:        przerwij,
+		polaczenie:      polaczenie,
+		pokoj:           p,
+		osoba:           o,
+		kolejka:         p.poczekalnia.nowaKolejka(o, przerwij),
+		doWczytania:     make(chan struct{}, 1),
+		porcjaWyslana:   make(chan struct{}, 1),
+		koniecWysylania: make(chan struct{}),
 	}
 }
 
@@ -135,6 +137,7 @@ func (k *karta) zawiedz(co string, err error) {
 }
 
 func (k *karta) wysylaj() {
+	defer close(k.koniecWysylania)
 	for {
 		w, jest := k.kolejka.pierwsza(k.ctx)
 		if !jest {
@@ -146,7 +149,7 @@ func (k *karta) wysylaj() {
 		}
 		k.kolejka.wyslana()
 		if w.porcja {
-			k.porcjaGotowa()
+			k.porcjaWyslana <- struct{}{}
 		}
 	}
 }

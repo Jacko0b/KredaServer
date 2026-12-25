@@ -9,11 +9,9 @@ import (
 	"github.com/KredaWhiteboard/KredaServer/internal/protokol"
 )
 
-// Ile porcji może naraz czekać na odebranie. Osobny limit osoby sprawia, że jej nieodbierające karty wstrzymują tylko
-// ją samą.
 const (
-	maksPorcji      = 8
-	maksPorcjiOsoby = 2
+	maksPorcji      = 8 // tyle serwer naraz czyta z bazy i koduje
+	maksPorcjiOsoby = 2 // tyle naraz czeka na odebranie przez karty jednej osoby
 )
 
 // miejsca to kanał o pojemności równej liczbie miejsc.
@@ -51,29 +49,20 @@ func (k *karta) wczytuj() {
 	}
 }
 
-// wyslijPorcje zajmuje miejsca od przeczytania porcji z bazy do jej wysłania.
+// wyslijPorcje zajmuje miejsce osoby do końca wysyłania, także po rozłączeniu, bo do tego czasu porcja jest w pamięci.
 func (k *karta) wyslijPorcje() {
 	if k.osoba.porcje.zajmij(k.ctx) != nil {
 		return
 	}
 	defer k.osoba.porcje.zwolnij()
-	if k.pokoj.porcje.zajmij(k.ctx) != nil {
+	ustawiona := make(chan bool)
+	k.pokoj.zlec(func() { ustawiona <- k.pokoj.ustawPorcje(k) })
+	if !<-ustawiona {
 		return
 	}
-	defer k.pokoj.porcje.zwolnij()
-	k.pokoj.zlec(func() { k.pokoj.ustawPorcje(k) })
 	select {
 	case <-k.porcjaWyslana:
-	case <-k.ctx.Done():
-	}
-}
-
-// porcjaGotowa pozwala karcie poprosić o następną porcję. Po końcu rozmowy nikt już na to nie czeka, a wołający, w tym
-// gorutyna pokoju, nie może przez to stanąć.
-func (k *karta) porcjaGotowa() {
-	select {
-	case k.porcjaWyslana <- struct{}{}:
-	case <-k.ctx.Done():
+	case <-k.koniecWysylania:
 	}
 }
 
@@ -98,23 +87,29 @@ func (k *karta) poprosOPorcje() {
 	}
 }
 
-// ustawPorcje czyta następną porcję i ustawia ją w kolejce karty. Zapisane zmiany ogłasza ta sama gorutyna, więc odczyt
-// nigdy nie jest starszy niż to, co karta już dostała.
-func (p *pokoj) ustawPorcje(k *karta) {
+// ustawPorcje czyta następną porcję i mówi, czy ustawiła ją w kolejce karty. Zapisane zmiany ogłasza ta sama gorutyna,
+// więc odczyt nigdy nie jest starszy niż to, co karta już dostała.
+//
+// Wspólne miejsce zajmuje dopiero tutaj, tylko na pracę serwera. Karta, która zajęłaby je wcześniej, trzymałaby je,
+// stojąc w kolejce do pokoju, a wtedy jedna zajęta tablica wstrzymywałaby pozostałe.
+func (p *pokoj) ustawPorcje(k *karta) bool {
 	if len(k.prosby) == 0 { // ostatnia prośba karty mogła być pusta
-		k.porcjaGotowa()
-		return
+		return false
 	}
+	if p.porcje.zajmij(k.ctx) != nil {
+		return false
+	}
+	defer p.porcje.zwolnij()
 	pierwsza := &k.prosby[0]
 	odczyt, err := p.magazyn.CzytajKawalek(k.ctx, p.tablica, pierwsza.kawalek, pierwsza.postep)
 	if err != nil {
 		k.zawiedz("odczyt kawałka", err)
-		return
+		return false
 	}
 	dane, err := protokol.KodujKawalek(doWyslania(pierwsza.kawalek, odczyt))
 	if err != nil {
 		k.zawiedz("kodowanie kawałka", err)
-		return
+		return false
 	}
 	k.kolejka.dodaj(wiadomosc{dane: dane, porcja: true})
 
@@ -126,6 +121,7 @@ func (p *pokoj) ustawPorcje(k *karta) {
 	if len(k.prosby) > 0 {
 		k.poprosOPorcje()
 	}
+	return true
 }
 
 func doWyslania(k magazyn.Kawalek, odczyt magazyn.Odczyt) protokol.WyslanyKawalek {
