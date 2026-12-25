@@ -13,12 +13,17 @@ import (
 )
 
 const (
+	// czasSladow to czas, przez który pamiętamy ślady odejść i usunięte elementy.
 	czasSladow = 7 * 24 * time.Hour
 
 	// maksWpisow ogranicza pracę zapisującego, bo na jego transakcję czekają wszystkie tablice. O koszcie listy decyduje
 	// liczba wpisów w kawałkach, a nie liczba zmian: jeden element może ich mieć 64, a przesunięty dwa razy tyle.
 	// Tyle samo starych śladów kasuje najwyżej jedna transakcja. Mniejsza porcja nie nadążałaby za śladami po listach.
 	maksWpisow = 4096
+
+	// maksPrzywroconych ogranicza pamięć na wygląd elementów przywróconych jedną listą. Tyle bajtów i tak nie zmieściłoby
+	// się w kolejce wysyłania jednej karty.
+	maksPrzywroconych = 1 << 20
 )
 
 // Bez INDEXED BY SQLite wybiera klucz główny i przegląda wszystkie wpisy tablicy albo całej bazy.
@@ -38,6 +43,16 @@ const (
 	skasujSlady = `
 		DELETE FROM kawalki WHERE (tablica, kawalek, element) IN (
 			SELECT tablica, kawalek, element FROM (` + porcjaStarychSladow + `))`
+
+	porcjaUsunietych = `
+		SELECT tablica, element FROM usuniete INDEXED BY usuniete_kiedy
+		WHERE kiedy < ? ORDER BY kiedy, tablica, element LIMIT ?`
+	// CROSS JOIN ustala kolejność. Bez niego SQLite przegląda całą tabelę elementów.
+	skasujElementy = `
+		DELETE FROM elementy WHERE rowid IN (
+			SELECT e.rowid FROM (` + porcjaUsunietych + `) AS dawne
+			CROSS JOIN elementy AS e ON e.tablica = dawne.tablica AND e.id = dawne.element)`
+	skasujUsuniete = "DELETE FROM usuniete WHERE (tablica, element) IN (" + porcjaUsunietych + ")"
 )
 
 // Powody odrzucenia listy. Element z innej tablicy jest traktowany tak, jakby go nie było.
@@ -68,7 +83,8 @@ const (
 	Usun  Operacja = "usun"
 )
 
-// Zmiana to jedna operacja na jednym elemencie. Przy Usun liczy się tylko Element.ID.
+// Zmiana to jedna operacja na jednym elemencie. Przy Usun liczy się tylko Element.ID. Dodaj bez rodzaju przywraca
+// element, który usunął autor listy: z dawnym wyglądem, autorem i kolejnością.
 type Zmiana struct {
 	Operacja Operacja
 	Element  Element
@@ -84,13 +100,16 @@ type Lista struct {
 // Zapis to wynik zapisanej listy. Lista wysłana ponownie ma tylko Wersja, bo nic nowego się nie stało.
 type Zapis struct {
 	Wersja int64    // wersja tablicy po tej liście
-	Skutki []Skutek // po jednym na zmianę, w tej samej kolejności. Pusty, gdy usuwanego elementu nie było.
+	Skutki []Skutek // po jednym na zmianę, w tej samej kolejności. Pusty, gdy nie było czego usunąć albo przywrócić.
+	// BezWygladu znaczy, że przywrócone elementy zajmują za dużo, więc ich wygląd trzeba odczytać z kawałków.
+	BezWygladu bool
 }
 
 // Skutek mówi, co po zmianie jednego elementu trzeba przekazać oglądającym.
 type Skutek struct {
-	Kolejnosc int64
-	Kawalki   []string // stare i nowe kawałki elementu, nazwane jak w Obrys.Kawalki
+	Kolejnosc   int64    // 0 po usunięciu
+	Kawalki     []string // stare i nowe kawałki elementu, nazwane jak w Obrys.Kawalki
+	Przywrocony *Element // tylko po przywróceniu
 }
 
 // zapisListy to to, co wspólne dla wszystkich zmian jednej listy.
@@ -100,8 +119,10 @@ type zapisListy struct {
 	autor   int64
 	wersja  int64
 	teraz   int64 // sekundy od 1970 roku
-	wpisy   int   // koszt listy: wpisy w kawałkach wstawione i zamienione w ślady oraz usunięcia, które niczego nie znalazły
+	wpisy   int   // koszt listy: wpisy w kawałkach wstawione i zamienione w ślady oraz szukanie, które niczego nie znalazło
 	skutki  []Skutek
+
+	bajtyPrzywroconych int
 }
 
 // zapiszListe zwraca wynik zapisu i koszt listy, także przy błędzie.
@@ -128,12 +149,16 @@ func zapiszListe(ctx context.Context, tx *sql.Tx, l Lista, teraz time.Time) (zap
 		}
 	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO listy (tablica, id, wersja) VALUES (?, ?, ?)", z.tablica, l.ID, z.wersja)
-	return Zapis{Wersja: z.wersja, Skutki: z.skutki}, z.wpisy, err
+	zapis = Zapis{Wersja: z.wersja, Skutki: z.skutki, BezWygladu: z.bajtyPrzywroconych > maksPrzywroconych}
+	return zapis, z.wpisy, err
 }
 
 func (z *zapisListy) wykonaj(ctx context.Context, zmiana Zmiana) error {
 	switch zmiana.Operacja {
 	case Dodaj:
+		if zmiana.Element.Rodzaj == "" {
+			return z.przywroc(ctx, zmiana.Element.ID)
+		}
 		return z.dodaj(ctx, zmiana.Element)
 	case Zmien:
 		return z.zmien(ctx, zmiana.Element)
@@ -161,7 +186,8 @@ func (z *zapisListy) dodaj(ctx context.Context, e Element) error {
 func (z *zapisListy) zmien(ctx context.Context, e Element) error {
 	kolejnosc, err := z.zmienWiersz(ctx, ErrBrakElementu, `
 		UPDATE elementy SET rodzaj = ?, x0 = ?, y0 = ?, x1 = ?, y1 = ?, wersja = ?, wyglad = ?
-		WHERE tablica = ? AND id = ?`,
+		WHERE tablica = ? AND id = ?
+			AND NOT EXISTS (SELECT 1 FROM usuniete AS u WHERE u.tablica = elementy.tablica AND u.element = elementy.id)`,
 		e.Rodzaj, e.Obrys.X0, e.Obrys.Y0, e.Obrys.X1, e.Obrys.Y1, z.wersja, string(e.Wyglad), z.tablica, e.ID)
 	if err != nil {
 		return err
@@ -174,21 +200,65 @@ func (z *zapisListy) zmien(ctx context.Context, e Element) error {
 	return z.wstawDoKawalkow(ctx, e)
 }
 
-// usun pomija element, którego nie ma, bo ktoś mógł go właśnie usunąć. Pusty skutek zostaje, żeby następne pasowały
-// numerem do swoich zmian. Samo szukanie liczy się jak jeden wpis, bo inaczej transakcja z takich list nie miałaby końca.
+// usun zostawia element w bazie, żeby dało się go przywrócić. Pomija taki, którego nie ma, bo ktoś mógł go właśnie usunąć.
 func (z *zapisListy) usun(ctx context.Context, id uuid.UUID) error {
-	kolejnosc, err := z.zmienWiersz(ctx, ErrBrakElementu, "DELETE FROM elementy WHERE tablica = ? AND id = ?", z.tablica, id)
-	if errors.Is(err, ErrBrakElementu) {
-		z.skutki = append(z.skutki, Skutek{})
-		z.wpisy++
-		return nil
-	}
+	jest, err := z.zmieniaWiersz(ctx, `
+		INSERT INTO usuniete (tablica, element, kto, kiedy) SELECT tablica, id, ?, ? FROM elementy WHERE tablica = ? AND id = ?
+		ON CONFLICT DO NOTHING`, z.autor, z.teraz, z.tablica, id)
 	if err != nil {
 		return err
 	}
+	if !jest {
+		z.pomin()
+		return nil
+	}
 	stare, err := z.zabierzZKawalkow(ctx, id)
-	z.skutki = append(z.skutki, Skutek{Kolejnosc: kolejnosc, Kawalki: stare})
+	z.skutki = append(z.skutki, Skutek{Kawalki: stare})
 	return err
+}
+
+// przywroc pomija element, którego autor listy nie usunął albo którego nie ma już w bazie.
+func (z *zapisListy) przywroc(ctx context.Context, id uuid.UUID) error {
+	usuniety, err := z.zmieniaWiersz(ctx, "DELETE FROM usuniete WHERE tablica = ? AND element = ? AND kto = ?",
+		z.tablica, id, z.autor)
+	if err != nil {
+		return err
+	}
+	if !usuniety {
+		z.pomin()
+		return nil
+	}
+	e := Element{ID: id, Wersja: z.wersja}
+	err = z.tx.QueryRowContext(ctx, `
+		UPDATE elementy SET wersja = ? WHERE tablica = ? AND id = ?
+		RETURNING rodzaj, x0, y0, x1, y1, kolejnosc, autor, wyglad`, z.wersja, z.tablica, id).
+		Scan(&e.Rodzaj, &e.Obrys.X0, &e.Obrys.Y0, &e.Obrys.X1, &e.Obrys.Y1, &e.Kolejnosc, &e.Autor, (*[]byte)(&e.Wyglad))
+	if err != nil {
+		return err
+	}
+	z.bajtyPrzywroconych += len(e.Wyglad)
+	if z.bajtyPrzywroconych > maksPrzywroconych {
+		e.Wyglad = nil
+	}
+	z.skutki = append(z.skutki, Skutek{Kolejnosc: e.Kolejnosc, Kawalki: e.Obrys.Kawalki(), Przywrocony: &e})
+	return z.wstawDoKawalkow(ctx, e)
+}
+
+// pomin zostawia pusty skutek, żeby następne pasowały numerem do swoich zmian. Samo szukanie liczy się jak jeden wpis,
+// bo inaczej transakcja z takich list nie miałaby końca.
+func (z *zapisListy) pomin() {
+	z.skutki = append(z.skutki, Skutek{})
+	z.wpisy++
+}
+
+// zmieniaWiersz wykonuje polecenie dotyczące jednego wiersza i mówi, czy go znalazło.
+func (z *zapisListy) zmieniaWiersz(ctx context.Context, polecenie string, argumenty ...any) (bool, error) {
+	wynik, err := z.tx.ExecContext(ctx, polecenie, argumenty...)
+	if err != nil {
+		return false, err
+	}
+	ile, err := wynik.RowsAffected()
+	return ile > 0, err
 }
 
 // zmienWiersz wykonuje polecenie dotyczące jednego elementu i zwraca jego kolejność albo podany błąd, gdy polecenie
@@ -246,6 +316,21 @@ func usunStareSlady(ctx context.Context, tx *sql.Tx, teraz time.Time) (int, erro
 		return 0, err
 	}
 	wynik, err := tx.ExecContext(ctx, skasujSlady, granica, maksWpisow)
+	if err != nil {
+		return 0, err
+	}
+	ile, err := wynik.RowsAffected()
+	return int(ile), err
+}
+
+// skasujDawnoUsuniete kasuje na stałe najwyżej maksWpisow najdawniej usuniętych elementów, których nie da się już
+// przywrócić. Zwraca ich liczbę, a resztę zostawia następnym transakcjom.
+func skasujDawnoUsuniete(ctx context.Context, tx *sql.Tx, teraz time.Time) (int, error) {
+	granica := teraz.Add(-czasSladow).Unix()
+	if _, err := tx.ExecContext(ctx, skasujElementy, granica, maksWpisow); err != nil {
+		return 0, err
+	}
+	wynik, err := tx.ExecContext(ctx, skasujUsuniete, granica, maksWpisow)
 	if err != nil {
 		return 0, err
 	}

@@ -49,12 +49,32 @@ func TestPoprawnaListaZmian(t *testing.T) {
 		"dodanie":        lista(dodanie),
 		"zmiana":         lista(strings.Replace(dodanie, "dodaj", "zmien", 1)),
 		"usunięcie":      lista(`{"operacja":"usun","id":` + id + `}`),
+		"przywrócenie":   lista(`{"operacja":"dodaj","id":` + id + `}`),
 		"kilka zmian":    lista(dodanie, `{"operacja":"usun","id":`+id+`}`),
 		"tysiąc punktów": lista(zle(t, przesuniecia, punkty(1000))),
 		"sam punkt":      lista(zle(t, przesuniecia, `"przesuniecia":[]`)),
 	} {
 		if _, err := protokol.Czytaj(dane); err != nil {
 			t.Errorf("%s: %v", nazwa, err)
+		}
+	}
+}
+
+func TestListaPrzywracaTylkoPrzezDodanieBezElementu(t *testing.T) {
+	usuniecie, przywrocenie := `{"operacja":"usun","id":`+id+`}`, `{"operacja":"dodaj","id":`+id+`}`
+	for _, przypadek := range []struct {
+		dane []byte
+		chce bool
+	}{
+		{lista(dodanie, usuniecie), false},
+		{lista(dodanie, usuniecie, przywrocenie), true},
+	} {
+		w, err := protokol.Czytaj(przypadek.dane)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if jest := w.(protokol.ListaZmian).Przywraca(); jest != przypadek.chce {
+			t.Errorf("%s: przywraca %t, a miało być %t", przypadek.dane, jest, przypadek.chce)
 		}
 	}
 }
@@ -80,6 +100,8 @@ func TestOdrzuconaListaZmian(t *testing.T) {
 		"za duże krycie":           zle(t, `"krycie":100`, `"krycie":101`),
 		"zmiana bez elementu":      `{"operacja":"zmien"}`,
 		"usunięcie bez elementu":   `{"operacja":"usun"}`,
+		"dodanie bez elementu":     `{"operacja":"dodaj"}`,
+		"zmiana z samym id":        `{"operacja":"zmien","id":` + id + `}`,
 		"jedna błędna wśród wielu": dodanie + "," + zle(t, `"kreska"`, `"banan"`),
 	}
 	for nazwa, zmiana := range przypadki {

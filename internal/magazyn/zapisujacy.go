@@ -96,9 +96,9 @@ func (z *zapisujacy) pracuj() {
 	}
 }
 
-// zapiszRazem kasuje porcję starych śladów i zapisuje w tej samej transakcji pierwsze zlecenie oraz następne z kolejki,
-// dopóki jakieś czeka, a skasowanych i zmienionych wpisów jest razem mniej niż maksWpisow. Zwraca wzięte zlecenia
-// i wynik każdego. Błąd oznacza, że nie zapisało się żadne.
+// zapiszRazem kasuje porcję starych śladów i dawno usuniętych elementów i zapisuje w tej samej transakcji pierwsze
+// zlecenie oraz następne z kolejki, dopóki jakieś czeka, a skasowanych i zmienionych wpisów jest razem mniej niż
+// maksWpisow. Zwraca wzięte zlecenia i wynik każdego. Błąd oznacza, że nie zapisało się żadne.
 func (z *zapisujacy) zapiszRazem(ctx context.Context, pierwsze zlecenie) ([]zlecenie, []wynikListy, error) {
 	zlecenia := []zlecenie{pierwsze}
 	tx, err := z.baza.BeginTx(ctx, nil)
@@ -112,6 +112,11 @@ func (z *zapisujacy) zapiszRazem(ctx context.Context, pierwsze zlecenie) ([]zlec
 	if err != nil {
 		return zlecenia, nil, fmt.Errorf("usuwanie starych śladów: %w", err)
 	}
+	usuniete, err := skasujDawnoUsuniete(ctx, tx, teraz)
+	if err != nil {
+		return zlecenia, nil, fmt.Errorf("kasowanie dawno usuniętych elementów: %w", err)
+	}
+	wpisy += usuniete
 	var wyniki []wynikListy
 	for len(wyniki) < len(zlecenia) {
 		wynik, err := zapiszOsobno(ctx, tx, zlecenia[len(wyniki)].lista, teraz)

@@ -68,13 +68,14 @@ func KodujZmiane(wersja int64, zmiany []WyslanaZmiana) ([]byte, error) {
 	}{"zmiana", wersja, zmiany})
 }
 
-// KodujPotwierdzenie mówi autorowi, że lista jest w bazie. Kolejność elementów jest tylko przy pierwszym zapisie listy.
+// KodujPotwierdzenie mówi autorowi, że lista jest w bazie. Kolejność, choćby pusta, jest tylko przy
+// pierwszym zapisie listy: po nil w wiadomości nie ma tego pola.
 func KodujPotwierdzenie(lista uuid.UUID, wersja int64, kolejnosc map[uuid.UUID]int64) ([]byte, error) {
 	return json.Marshal(struct {
 		Typ       string              `json:"typ"`
 		ID        uuid.UUID           `json:"id"`
 		Wersja    int64               `json:"wersja"`
-		Kolejnosc map[uuid.UUID]int64 `json:"kolejnosc,omitempty"`
+		Kolejnosc map[uuid.UUID]int64 `json:"kolejnosc,omitzero"`
 	}{"potwierdzenie", lista, wersja, kolejnosc})
 }
 

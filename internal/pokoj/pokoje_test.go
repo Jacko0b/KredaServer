@@ -102,16 +102,24 @@ func (b przegladarka) wyslij(wiadomosc string) {
 }
 
 type odebrana struct {
-	Typ      string
-	ID       string
-	X, Y     int64
-	Wersja   int64
-	Powod    string
-	Osoby    []protokol.ObecnaKarta
-	OdNowa   bool
-	Dalej    bool
-	Elementy []struct{ ID string }
-	Zmiany   []struct{ Operacja, ID string }
+	Typ       string
+	ID        string
+	X, Y      int64
+	Wersja    int64
+	Powod     string
+	Osoby     []protokol.ObecnaKarta
+	OdNowa    bool
+	Dalej     bool
+	Kolejnosc map[string]int64
+	Elementy  []struct{ ID string }
+	Zmiany    []struct {
+		Operacja, ID string
+		Element      struct {
+			ID           string
+			Kolejnosc    int64
+			Przesuniecia [][]int64
+		}
+	}
 }
 
 // odbierz zwraca pierwszą wiadomość podanego typu i pomija wcześniejsze.
@@ -318,6 +326,86 @@ func TestPoUsunieciuBrakujacegoElementuInniDostajaWlasciweZmiany(t *testing.T) {
 	zmiany := oglada.odbierz("zmiana").Zmiany
 	if len(zmiany) != 1 || zmiany[0].Operacja != "usun" || zmiany[0].ID != jest.String() {
 		t.Errorf("zmiany %+v, a miało być samo usunięcie %s", zmiany, jest)
+	}
+}
+
+func przywrocenia(ids ...uuid.UUID) string {
+	zmiany := make([]string, len(ids))
+	for i, id := range ids {
+		zmiany[i] = fmt.Sprintf(`{"operacja":"dodaj","id":%q}`, id)
+	}
+	return fmt.Sprintf(`{"typ":"zmiana","id":%q,"zmiany":[%s]}`, uuid.NewV4(), strings.Join(zmiany, ","))
+}
+
+func TestPrzywroconyElementInniDostajaWCalosci(t *testing.T) {
+	t.Parallel()
+	p, przepustka := nowePokoje(t)
+	autor, oglada := polacz(t, p, przepustka), polacz(t, p, przepustka)
+	oglada.wyslij(patrzTu)
+	oglada.odbierz("kawalek")
+	id, brak := uuid.NewV4(), uuid.NewV4()
+	autor.wyslij(fmt.Sprintf(`{"typ":"zmiana","id":%q,"zmiany":[%s]}`, uuid.NewV4(), dodanaKreska(id, 5000, "[7,8]")))
+	autor.wyslij(fmt.Sprintf(`{"typ":"zmiana","id":%q,"zmiany":[{"operacja":"usun","id":%q}]}`, uuid.NewV4(), id))
+	autor.odbierz("potwierdzenie")
+	if kolejnosc := autor.odbierz("potwierdzenie").Kolejnosc; kolejnosc == nil || len(kolejnosc) != 0 {
+		t.Errorf("po usunięciu kolejność to %v, a miała być pusta: jej brak oznacza powtórzoną listę", kolejnosc)
+	}
+	oglada.odbierz("zmiana")
+	oglada.odbierz("zmiana")
+
+	powrot := przywrocenia(brak, id)
+	autor.wyslij(powrot)
+	if kolejnosc := autor.odbierz("potwierdzenie").Kolejnosc; len(kolejnosc) != 1 || kolejnosc[id.String()] != 1 {
+		t.Errorf("po przywróceniu kolejność to %v, a miała podać tylko %s na miejscu 1", kolejnosc, id)
+	}
+	zmiany := oglada.odbierz("zmiana").Zmiany
+	if len(zmiany) != 1 || zmiany[0].Operacja != "dodaj" || zmiany[0].Element.ID != id.String() ||
+		zmiany[0].Element.Kolejnosc != 1 || fmt.Sprint(zmiany[0].Element.Przesuniecia) != "[[7 8]]" {
+		t.Errorf("zmiany %+v, a miała być cała kreska %s", zmiany, id)
+	}
+	autor.wyslij(powrot)
+	if kolejnosc := autor.odbierz("potwierdzenie").Kolejnosc; kolejnosc != nil {
+		t.Errorf("powtórzona lista ma kolejność %v, a miała jej nie mieć", kolejnosc)
+	}
+}
+
+func TestDuzePrzywrocenieDocieraPoPowrocieKarty(t *testing.T) {
+	t.Parallel()
+	p, przepustka := nowePokoje(t)
+	autor, oglada := polacz(t, p, przepustka), polacz(t, p, przepustka)
+	const ile = 25 // po około 54 KB, więc razem ponad limit karty
+	narysujDuzyKawalek(autor, ile)
+	autor.wyslij(patrzTu)
+	var ids []uuid.UUID
+	for dalej := true; dalej; {
+		porcja := autor.odbierz("kawalek")
+		for _, e := range porcja.Elementy {
+			ids = append(ids, uuid.MustParse(e.ID))
+		}
+		dalej = porcja.Dalej
+	}
+	autor.wyslij(strings.ReplaceAll(przywrocenia(ids...), "dodaj", "usun"))
+	usuniete := autor.odbierz("potwierdzenie").Wersja
+	oglada.wyslij(patrzTu)
+	oglada.odbierz("kawalek")
+
+	autor.wyslij(przywrocenia(ids...))
+	if kolejnosc := autor.odbierz("potwierdzenie").Kolejnosc; len(kolejnosc) != ile {
+		t.Errorf("wróciło %d kresek, a miało %d", len(kolejnosc), ile)
+	}
+	if kod := oglada.kodZamkniecia(); kod != websocket.StatusTryAgainLater {
+		t.Errorf("kod zamknięcia %d, a miał być %d", kod, websocket.StatusTryAgainLater)
+	}
+	wraca := polacz(t, p, przepustka)
+	wraca.wyslij(fmt.Sprintf(`{"typ":"kawalki","kawalki":[{"x":0,"y":0,"wersja":%d}]}`, usuniete))
+	elementow := 0
+	for dalej := true; dalej; {
+		porcja := wraca.odbierz("kawalek")
+		elementow += len(porcja.Elementy)
+		dalej = porcja.Dalej
+	}
+	if elementow != ile {
+		t.Errorf("po powrocie karta dostała %d kresek, a miała %d", elementow, ile)
 	}
 }
 
