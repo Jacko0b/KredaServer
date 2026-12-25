@@ -87,6 +87,11 @@ func KodujBlad(lista uuid.UUID, powod string) ([]byte, error) {
 	}{"blad", lista, powod})
 }
 
+// KodujPuls daje znak, że połączenie działa, choć nic się nie dzieje.
+func KodujPuls() []byte {
+	return []byte(`{"typ":"puls"}`)
+}
+
 // KodujPunkty przekazuje część kreski, którą rysuje inna karta.
 func KodujPunkty(karta int64, p Punkty) ([]byte, error) {
 	return json.Marshal(struct {

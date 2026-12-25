@@ -198,6 +198,13 @@ patrzący na te kawałki, kursor także ci, u których był poprzednio, a widok 
 {"typ": "kursor", "karta": 1, "x": 512, "y": -80}
 ```
 
+**`puls`**: połączenie działa. Przychodzi co 10 sekund, także gdy na tablicy nic się nie dzieje, bo pingów przeglądarka nie pokazuje
+stronie. Karta na niego [nie odpowiada](#po-utracie-połączenia).
+
+```json
+{"typ": "puls"}
+```
+
 ### Kolejność przy wejściu
 
 1. Karta łączy się i dostaje `osoby`.
@@ -226,7 +233,7 @@ Którą wersję kawałka karta zna i może podać w następnej prośbie:
   zerują limitu wiadomości.
 - Na odebranie czeka najwyżej 1 MB wiadomości jednej karty, 3 MB wszystkich kart jednej osoby i 8 MB na całym serwerze, razem
   z porcjami kawałków. Wiadomość liczy się przy każdej karcie osobno, do końca wysyłania.
-- Gdy na kartę czeka więcej niż 64 KB, przepadają jej `punkty`, `kursor` i `widok`. Ponad 1 MB serwer ją rozłącza. Gdy limit
+- Gdy na kartę czeka więcej niż 64 KB, przepadają jej `punkty`, `kursor`, `widok` i `puls`. Ponad 1 MB serwer ją rozłącza. Gdy limit
   przekracza osoba, traci tę swoją kartę, która najdłużej nie odebrała żadnej całej wiadomości. Gdy przekracza go serwer, taką
   kartę traci osoba, na którą czeka najwięcej bajtów. Kto wolno odbiera jedną porcję, nie traci więc przez ten limit
   połączenia, dopóki inni trzymają po dwie, także wtedy, gdy ich karty po rozłączeniu od razu wracają.
@@ -237,6 +244,14 @@ Którą wersję kawałka karta zna i może podać w następnej prośbie:
 - Co 20 sekund serwer wysyła ping, na który przeglądarka odpowiada sama. Na odpowiedź czeka następne 20.
 
 ### Po utracie połączenia
+
+Bez sieci przeglądarka nie zamyka otwartego WebSocketu, więc karta sama uznaje połączenie za zerwane:
+
+- od razu, gdy przeglądarka zgłosi brak sieci (zdarzenie `offline`),
+- po 30 sekundach bez żadnej wiadomości od serwera, licząc od ostatniej albo od początku łączenia. Dzięki `puls` tak długa cisza
+  nie zdarza się na działającym łączu, chyba że jest zbyt wolne, by w tym czasie przenieść jedną porcję kawałka.
+
+W obu przypadkach łączy się ponownie, tak jak po zamknięciu bez kodu.
 
 | Kod zamknięcia | Powód | Co dalej |
 |---|---|---|
@@ -254,7 +269,7 @@ zabraknie czasu, zostają bez zapisu i bez potwierdzenia.
 
 Usunięcie z tablicy i wylogowanie zamykają połączenia w ciągu sekundy. Zmiana hasła komendą i wygaśnięcie sesji zamykają je
 najpóźniej po 20 sekundach. Żeby zapomniana karta nie przedłużała sesji, przeglądarka wysyła wiadomości tylko wtedy, gdy osoba coś
-robi albo karta wraca po utracie połączenia, a nigdy w stałych odstępach.
+robi albo karta wraca po utracie połączenia, a nigdy w stałych odstępach. Dlatego nie odpowiada też na `puls`.
 
 ## Elementy i zmiany
 
