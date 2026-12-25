@@ -3,6 +3,7 @@
 package pokoj
 
 import (
+	"context"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -36,29 +37,41 @@ func TestPonadLimitOsobyOdpadaKartaKtoraNajdluzejNieOdbiera(t *testing.T) {
 	})
 }
 
-func TestPonadLimitSerweraTraciTenKtoZajmujeNajwiecej(t *testing.T) {
-	p := nowaPoczekalnia()
-	spokojna, ctxSpokojna := nowaKolejkaTestowa(t, p, &osoba{})
-	spokojna.dodaj(bajty(1)) // czeka najdłużej, ale zajmuje najmniej
-	var chciwe []*osoba
-	for range 2 * maksSerwera / maksOsoby {
-		o := &osoba{}
-		chciwe = append(chciwe, o)
-		for range maksKart {
-			q, _ := nowaKolejkaTestowa(t, p, o)
-			q.dodaj(bajty(maksOsoby / maksKart))
-			if p.czeka > maksSerwera {
-				t.Fatalf("na serwerze czeka %d bajtów", p.czeka)
+func TestPonadLimitSerweraOdpadaKartaKtoraNajdluzejNieOdbiera(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := nowaPoczekalnia()
+		odbiera, ctxOdbiera := nowaKolejkaTestowa(t, p, &osoba{})
+		odbiera.dodaj(bajty(1))
+		odbiera.dodaj(bajty(maksKarty - 1)) // zajmuje najwięcej, ile może jedna karta
+		time.Sleep(time.Second)
+		milczy, ctxMilczy := nowaKolejkaTestowa(t, p, &osoba{})
+		milczy.dodaj(bajty(1))
+		time.Sleep(time.Second)
+		odbiera.wyslana()
+
+		var ctxPozostalych []context.Context
+		dodajOsobe := func(ile int) {
+			q, ctx := nowaKolejkaTestowa(t, p, &osoba{})
+			ctxPozostalych = append(ctxPozostalych, ctx)
+			q.dodaj(bajty(ile))
+		}
+		for p.czeka < maksSerwera {
+			dodajOsobe(min(maksKarty, maksSerwera-p.czeka))
+		}
+		if ctxMilczy.Err() != nil {
+			t.Fatal("karta odpadła, zanim zabrakło miejsca")
+		}
+		dodajOsobe(1)
+		if ctxMilczy.Err() == nil || ctxOdbiera.Err() != nil {
+			t.Errorf("odpadły: milcząca %t, odbierająca %t", ctxMilczy.Err() != nil, ctxOdbiera.Err() != nil)
+		}
+		for i, ctx := range ctxPozostalych {
+			if ctx.Err() != nil {
+				t.Errorf("odpadła osoba %d, która czekała krócej", i)
 			}
 		}
-	}
-	spokojna.dodaj(bajty(maksNaZywo))
-	if ctxSpokojna.Err() != nil {
-		t.Error("odpadła osoba, która zajmuje najmniej")
-	}
-	for i, o := range chciwe {
-		if o.czeka == 0 {
-			t.Errorf("osoba %d straciła wszystkie karty, choć inni zajmowali tyle samo", i)
+		if p.czeka != maksSerwera {
+			t.Errorf("na serwerze czeka %d bajtów, a miało %d", p.czeka, maksSerwera)
 		}
-	}
+	})
 }

@@ -13,7 +13,7 @@ const (
 	maksNaZywo  = 64 << 10 // gdy u karty czeka więcej, ruch na żywo przepada
 	maksKarty   = 1 << 20
 	maksOsoby   = 3 << 20 // mieszczą się maksPorcjiOsoby i duża zmiana wysłana na maksKart kart
-	maksSerwera = 8 << 20 // mieści się maksPorcji, a cały serwer nie przekracza 60 MB
+	maksSerwera = 8 << 20 // cały serwer nie przekracza przy tym 60 MB
 )
 
 type poczekalnia struct {
@@ -35,35 +35,25 @@ func (p *poczekalnia) nowaKolejka(o *osoba, przerwij context.CancelCauseFunc) *k
 	return q
 }
 
-// pilnujLimitow rozłącza karty, dopóki po dodaniu wiadomości do q coś przekracza limit. Gdy brakuje miejsca na całym
-// serwerze, traci ten, kto zajmuje go najwięcej, a nie ten, do kogo akurat idzie wiadomość.
+// pilnujLimitow rozłącza karty, dopóki po dodaniu wiadomości do q coś przekracza limit. Gdy brakuje miejsca osobie albo
+// całemu serwerowi, odpada karta, która najdłużej nie odbiera, a nie ta, do której akurat idzie wiadomość.
 func (p *poczekalnia) pilnujLimitow(q *kolejka) {
 	if q.czeka > maksKarty {
 		p.rozlacz(q)
 	}
 	for q.osoba.czeka > maksOsoby {
-		p.rozlacz(p.najdluzejCzeka(q.osoba))
+		p.rozlacz(p.najdluzejCzeka(func(inna *kolejka) bool { return inna.osoba == q.osoba }))
 	}
 	for p.czeka > maksSerwera {
-		p.rozlacz(p.najdluzejCzeka(p.zajmujeNajwiecej()))
+		p.rozlacz(p.najdluzejCzeka(func(*kolejka) bool { return true }))
 	}
 }
 
-func (p *poczekalnia) zajmujeNajwiecej() *osoba {
-	var wynik *osoba
-	for q := range p.kolejki {
-		if wynik == nil || q.osoba.czeka > wynik.czeka {
-			wynik = q.osoba
-		}
-	}
-	return wynik
-}
-
-// najdluzejCzeka zwraca tę kolejkę osoby, z której najdawniej coś wyszło. Karta, która odbiera, ma tu świeżą chwilę.
-func (p *poczekalnia) najdluzejCzeka(o *osoba) *kolejka {
+// najdluzejCzeka zwraca tę z pasujących kolejek, z której najdawniej coś wyszło. Karta, która odbiera, ma tu świeżą chwilę.
+func (p *poczekalnia) najdluzejCzeka(pasuje func(*kolejka) bool) *kolejka {
 	var wynik *kolejka
 	for q := range p.kolejki {
-		if q.osoba == o && q.czeka > 0 && (wynik == nil || q.odKiedy.Before(wynik.odKiedy)) {
+		if q.czeka > 0 && pasuje(q) && (wynik == nil || q.odKiedy.Before(wynik.odKiedy)) {
 			wynik = q
 		}
 	}
