@@ -177,7 +177,7 @@ patrzący na jego stare i nowe kawałki.
 ```
 
 **`potwierdzenie`**: lista autora jest w bazie. Autor nie dostaje jej jako `zmiana`. `kolejnosc` podaje miejsce dodanych
-i zmienionych elementów. Po ponownym wysłaniu tej samej listy tego pola nie ma.
+i zmienionych elementów. Tego pola nie ma, gdy lista tylko usuwa, i po ponownym wysłaniu tej samej listy.
 
 ```json
 {"typ": "potwierdzenie", "id": "0b0e7c5e-8f0a-4d0e-9a53-0d7f2f0c8a11", "wersja": 43,
