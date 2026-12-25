@@ -11,7 +11,7 @@ Konta, tablice i zaproszenia obsługuje HTTP, a rysowanie [rozmowa na żywo](#ro
 | `POST /api/dolaczenie` | zalogowany | [wejście na tablicę z zaproszenia](#zaproszenia-i-członkowie) |
 | `GET /api/tablice` | zalogowany | 200 i `{"nick", "tablice": [{"id", "nazwa", "rola", "utworzono"}]}`, od najnowszej. `utworzono` to czas UTC, np. `"2026-12-23T14:05:00Z"`. |
 | `POST /api/tablice` | zalogowany | 200 i UUID nowej tablicy jako tekst JSON, np. `"6f1c…"`. Autor zostaje jej właścicielem, a nazwę nadaje serwer. Treść żądania jest pomijana. |
-| `GET /api/tablice/{id}` | członek | 200 i `{"nazwa", "rola"}` |
+| `GET /api/tablice/{id}` | członek | 200 i `{"nazwa", "rola", "nick"}`. `nick` to pytająca osoba, zapisany tak samo jak w [`osoby`](#od-serwera). |
 | `GET /api/tablice/{id}/ws` | członek | [rozmowa na żywo](#rozmowa-na-żywo) przez WebSocket, a na zwykłe żądanie 426 |
 | `/api/tablice/{id}/zaproszenia`, `/api/tablice/{id}/czlonkowie` | właściciel | [zapraszanie i usuwanie osób](#zaproszenia-i-członkowie) |
 | `GET /api/…`, każdy inny adres | każdy | 404 |

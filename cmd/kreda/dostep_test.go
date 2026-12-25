@@ -46,7 +46,7 @@ func TestDostepDoWszystkichAdresow(t *testing.T) {
 		t.Fatalf("nowa tablica: status %d, treść %q", utworzona.Code, utworzona.Body)
 	}
 	moja := zadanie(t, h, "GET", "/api/tablice/"+id, "", wlasciciel)
-	for _, pole := range []string{`"nazwa":"Tablica bez nazwy"`, `"rola":"wlasciciel"`} {
+	for _, pole := range []string{`"nazwa":"Tablica bez nazwy"`, `"rola":"wlasciciel"`, `"nick":"wlasciciel"`} {
 		if !strings.Contains(moja.Body.String(), pole) {
 			t.Errorf("moja tablica: brak %s w %q", pole, moja.Body)
 		}
