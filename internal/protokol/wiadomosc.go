@@ -101,6 +101,8 @@ func (k Kawalki) sprawdz() error {
 	if len(k.Kawalki) > maksKawalkow {
 		return fmt.Errorf("prośba dotyczy %d kawałków, a może najwyżej %d", len(k.Kawalki), maksKawalkow)
 	}
+	type numer struct{ x, y int64 }
+	byly := map[numer]bool{}
 	for i, kawalek := range k.Kawalki {
 		if err := sprawdzPunkt(kawalek.X, kawalek.Y); err != nil {
 			return fmt.Errorf("kawałek %d: %w", i+1, err)
@@ -108,6 +110,11 @@ func (k Kawalki) sprawdz() error {
 		if kawalek.Wersja < 0 {
 			return fmt.Errorf("kawałek %d: wersja nie może być ujemna", i+1)
 		}
+		n := numer{kawalek.X, kawalek.Y}
+		if byly[n] {
+			return fmt.Errorf("kawałek %d: powtarza się w prośbie", i+1)
+		}
+		byly[n] = true
 	}
 	return nil
 }

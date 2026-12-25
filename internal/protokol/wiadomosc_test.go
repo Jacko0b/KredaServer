@@ -22,10 +22,22 @@ func TestPoprawneWiadomosci(t *testing.T) {
 			t.Errorf("%s: %+v i błąd %v, a miało być %+v", dane, jest, err, chce)
 		}
 	}
+	if _, err := protokol.Czytaj([]byte(kawalki(200))); err != nil {
+		t.Errorf("200 kawałków: %v", err)
+	}
 	punkty := strings.Replace(kreska, `"rodzaj":"kreska"`, `"typ":"punkty"`, 1)
 	if _, err := protokol.Czytaj([]byte(punkty)); err != nil {
 		t.Errorf("punkty: %v", err)
 	}
+}
+
+// kawalki prosi o tyle różnych kawałków.
+func kawalki(ile int) string {
+	lista := make([]string, ile)
+	for x := range lista {
+		lista[x] = fmt.Sprintf(`{"x":%d,"y":0,"wersja":0}`, x)
+	}
+	return `{"typ":"kawalki","kawalki":[` + strings.Join(lista, ",") + `]}`
 }
 
 func TestOdrzuconeWiadomosci(t *testing.T) {
@@ -38,7 +50,8 @@ func TestOdrzuconeWiadomosci(t *testing.T) {
 		"za wielki widok":     `{"typ":"widok","x":1,"y":2,"szerokosc":300,"wysokosc":2000000}`,
 		"ujemna wersja":       `{"typ":"kawalki","kawalki":[{"x":0,"y":0,"wersja":-1}]}`,
 		"kawałek za daleko":   `{"typ":"kawalki","kawalki":[{"x":0,"y":-1000000000000,"wersja":0}]}`,
-		"za dużo kawałków":    `{"typ":"kawalki","kawalki":[` + strings.Repeat(`{"x":0,"y":0,"wersja":0},`, 200) + `{"x":0,"y":0,"wersja":0}]}`,
+		"za dużo kawałków":    kawalki(201),
+		"powtórzony kawałek":  `{"typ":"kawalki","kawalki":[{"x":1,"y":2,"wersja":0},{"x":1,"y":2,"wersja":3}]}`,
 		"punkty bez kreski":   `{"typ":"punkty","id":` + id + `}`,
 		"punkty bez id":       `{"typ":"punkty"}`,
 		"za duża wiadomość":   `{"typ":"kursor","x":0,"y":0,"smiec":"` + strings.Repeat("a", protokol.MaksRozmiar) + `"}`,
