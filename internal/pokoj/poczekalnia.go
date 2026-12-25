@@ -36,24 +36,23 @@ func (p *poczekalnia) nowaKolejka(o *osoba, przerwij context.CancelCauseFunc) *k
 }
 
 // pilnujLimitow rozłącza karty, dopóki po dodaniu wiadomości do q coś przekracza limit. Gdy brakuje miejsca osobie albo
-// całemu serwerowi, odpada karta, która najdłużej nie odbiera, a nie ta, do której akurat idzie wiadomość.
+// całemu serwerowi, wybiera kartę doRozlaczenia, a nie tę, do której akurat idzie wiadomość.
 func (p *poczekalnia) pilnujLimitow(q *kolejka) {
 	if q.czeka > maksKarty {
 		p.rozlacz(q)
 	}
-	for q.osoba.czeka > maksOsoby {
-		p.rozlacz(p.najdluzejCzeka(func(inna *kolejka) bool { return inna.osoba == q.osoba }))
-	}
-	for p.czeka > maksSerwera {
-		p.rozlacz(p.najdluzejCzeka(func(*kolejka) bool { return true }))
+	// Ponad maksOsoby może być tylko osoba q, więc to ona zajmuje wtedy najwięcej.
+	for q.osoba.czeka > maksOsoby || p.czeka > maksSerwera {
+		p.rozlacz(p.doRozlaczenia())
 	}
 }
 
-// najdluzejCzeka zwraca tę z pasujących kolejek, z której najdawniej coś wyszło. Karta, która odbiera, ma tu świeżą chwilę.
-func (p *poczekalnia) najdluzejCzeka(pasuje func(*kolejka) bool) *kolejka {
+// doRozlaczenia zwraca kartę osoby, na którą czeka najwięcej, a z jej kart tę, która najdłużej nie odbiera. Sam czas
+// nie wystarcza: karta, która po rozłączeniu od razu wraca, czeka krócej niż ktoś, kto powoli odbiera dużą wiadomość.
+func (p *poczekalnia) doRozlaczenia() *kolejka {
 	var wynik *kolejka
 	for q := range p.kolejki {
-		if q.czeka > 0 && pasuje(q) && (wynik == nil || q.odKiedy.Before(wynik.odKiedy)) {
+		if q.czeka > 0 && (wynik == nil || q.odpadaPrzed(wynik)) {
 			wynik = q
 		}
 	}

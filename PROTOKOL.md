@@ -108,9 +108,9 @@ w `kawalki` i `kawalek` to jego numer, a wszędzie indziej współrzędne w dzie
 
 ### Od przeglądarki
 
-**`kawalki`**: wszystko, na co karta teraz patrzy, razem z zapasem, od najważniejszych. Najwyżej 200. `wersja` to ostatnia,
-którą karta zna dla tego kawałka, a 0 znaczy, że nie ma go wcale. Nowa prośba zastępuje poprzednią: o zmianach w pominiętych
-kawałkach karta już się nie dowie.
+**`kawalki`**: wszystko, na co karta teraz patrzy, razem z zapasem, od najważniejszych. Najwyżej 200, każdy raz.
+`wersja` to ostatnia, którą karta zna dla tego kawałka, a 0 znaczy, że nie ma go wcale. Nowa prośba zastępuje poprzednią:
+o zmianach w pominiętych kawałkach karta już się nie dowie.
 
 ```json
 {"typ": "kawalki", "kawalki": [{"x": 0, "y": 0, "wersja": 41}, {"x": 1, "y": 0, "wersja": 0}]}
@@ -227,12 +227,13 @@ Którą wersję kawałka karta zna i może podać w następnej prośbie:
 - Na odebranie czeka najwyżej 1 MB wiadomości jednej karty, 3 MB wszystkich kart jednej osoby i 8 MB na całym serwerze, razem
   z porcjami kawałków. Wiadomość liczy się przy każdej karcie osobno, do końca wysyłania.
 - Gdy na kartę czeka więcej niż 64 KB, przepadają jej `punkty`, `kursor` i `widok`. Ponad 1 MB serwer ją rozłącza. Gdy limit
-  przekracza osoba, traci tę swoją kartę, która najdłużej niczego nie odebrała. Gdy przekracza go serwer, połączenie traci taka
-  karta spośród wszystkich osób.
+  przekracza osoba, traci tę swoją kartę, która najdłużej nie odebrała żadnej całej wiadomości. Gdy przekracza go serwer, taką
+  kartę traci osoba, na którą czeka najwięcej bajtów. Kto wolno odbiera jedną porcję, nie traci więc przez ten limit
+  połączenia, dopóki inni trzymają po dwie, także wtedy, gdy ich karty po rozłączeniu od razu wracają.
 - Porcja kawałka ma około 512 KB. Może być większa najwyżej o jeden element. Naraz czekają na odebranie najwyżej 2 porcje jednej osoby,
   a jej następne karty czekają na swoją kolej. Po rozłączeniu karty porcja liczy się do końca wysyłania.
 - Serwer czyta z bazy najwyżej 8 porcji naraz, na wszystkich tablicach razem. Ten limit nie obejmuje czekania na przeglądarkę,
-  więc karty, które nie odbierają, nie wstrzymują kawałków innych osób.
+  więc karty, które nie odbierają, nie zajmują w nim miejsca.
 - Co 20 sekund serwer wysyła ping, na który przeglądarka odpowiada sama. Na odpowiedź czeka następne 20.
 
 ### Po utracie połączenia

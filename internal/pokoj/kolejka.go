@@ -21,7 +21,7 @@ type kolejka struct {
 	// Pola niżej chroni blokada poczekalni.
 	wiadomosci []wiadomosc // pierwsza zostaje tu do końca wysyłania, bo do tego czasu zajmuje pamięć
 	czeka      int         // bajtów
-	odKiedy    time.Time   // czeka pierwsza wiadomość
+	odKiedy    time.Time   // czeka pierwsza wiadomość. Nie zmienia się w trakcie jej wysyłania, choćby karta odbierała
 }
 
 // dodaj ustawia wiadomość, której nie wolno pominąć. Gdy brakuje na nią miejsca, poczekalnia rozłącza kartę.
@@ -54,6 +54,14 @@ func (q *kolejka) wstaw(w wiadomosc) {
 	default:
 	}
 	q.poczekalnia.pilnujLimitow(q)
+}
+
+// odpadaPrzed mówi, którą z dwóch kart rozłączyć najpierw, gdy brakuje miejsca. O remisie osób decyduje czas.
+func (q *kolejka) odpadaPrzed(inna *kolejka) bool {
+	if q.osoba.czeka != inna.osoba.czeka {
+		return q.osoba.czeka > inna.osoba.czeka
+	}
+	return q.odKiedy.Before(inna.odKiedy)
 }
 
 // policz zmienia liczbę czekających bajtów jednocześnie w kolejce, u osoby i na całym serwerze.
