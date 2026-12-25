@@ -16,6 +16,7 @@ import (
 
 const (
 	coIlePodtrzymanie = 20 * time.Second       // tyle samo jest na odpowiedź
+	coIlePuls         = 10 * time.Second       // przeglądarka uznaje połączenie za zerwane po 30 sekundach ciszy
 	czasPozegnania    = 500 * time.Millisecond // potem serwer zrywa połączenie bez czekania na odpowiedź
 )
 
@@ -66,6 +67,7 @@ func (k *karta) rozmawiaj(odezwalaSie func()) {
 	grupa.Go(k.wysylaj)
 	grupa.Go(k.wczytuj)
 	grupa.Go(k.podtrzymuj)
+	grupa.Go(k.pulsuj)
 	grupa.Go(func() {
 		<-k.ctx.Done()
 		zegnaj(k.ctx, k.polaczenie)
@@ -168,6 +170,21 @@ func (k *karta) podtrzymuj() {
 			if err != nil {
 				k.przerwij(errMilczy)
 			}
+		}
+	}
+}
+
+// pulsuj mówi stronie, że połączenie działa, bo pingów przeglądarka jej nie pokazuje. Działa osobno od podtrzymuj, które
+// czeka na odpowiedź.
+func (k *karta) pulsuj() {
+	zegar := time.NewTicker(coIlePuls)
+	defer zegar.Stop()
+	for {
+		select {
+		case <-k.ctx.Done():
+			return
+		case <-zegar.C:
+			k.kolejka.dodajNaZywo(protokol.KodujPuls())
 		}
 	}
 }
