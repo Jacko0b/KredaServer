@@ -146,6 +146,16 @@ Gotowa kreska o tym `id` już nie przyjdzie.
 {"typ": "porzuc", "id": "1b4e28ba-2fa1-41d2-883f-0016d3cca427"}
 ```
 
+**`laser`**: kolejna część świecącego śladu. `x`, `y` i `przesuniecia` mają te same zakresy co w [kresce](#kreska). Kolor
+nie jest częścią wiadomości: odbiorca bierze kolor autora z `osoby`. Część zaczyna się w ostatnim wysłanym punkcie, więc
+odbiorca łączy ją z poprzednią tej karty tylko wtedy, gdy zaczyna się dokładnie tam, gdzie tamta się skończyła. Naciśnięcie to
+osobna część z pustą listą `przesuniecia`: zawsze zaczyna nową linię, także w tym samym miejscu. Laser nie trafia do
+bazy, a jak długo świeci, [decyduje przeglądarka](https://github.com/Jacko0b/KredaEnvironment/blob/rozwoj/docs/przegladarka.md).
+
+```json
+{"typ": "laser", "x": 1200, "y": -340, "przesuniecia": [[10, 0], [-5, 7]]}
+```
+
 **`zmiana`**: lista zmian do zapisania, opisana w [Elementy i zmiany](#elementy-i-zmiany).
 
 ```json
@@ -232,8 +242,8 @@ jeśli dało się go odczytać. Taka lista nie zapisze się także następnym ra
 {"typ": "blad", "id": "0b0e7c5e-8f0a-4d0e-9a53-0d7f2f0c8a11", "powod": "zmiana 1: element o tym identyfikatorze już jest"}
 ```
 
-**`punkty`**, **`kursor`** i **`widok`**: ruch innej karty, z takimi samymi polami jak przysłane i jej numerem. Punkty dostają
-patrzący na te kawałki, kursor także ci, u których był poprzednio, a widok wszyscy.
+**`punkty`**, **`laser`**, **`kursor`** i **`widok`**: ruch innej karty, z takimi samymi polami jak przysłane i jej numerem. Punkty
+i laser dostają patrzący na te kawałki, kursor także ci, u których był poprzednio, a widok wszyscy.
 
 ```json
 {"typ": "kursor", "karta": 1, "x": 512, "y": -80}
@@ -297,7 +307,7 @@ jest tylko wiadomość, za którą stoi działanie osoby:
 
 | Wiadomość | Czy przedłuża sesję |
 |---|---|
-| `zmiana`, `punkty`, `porzuc`, `kursor` | tak |
+| `zmiana`, `punkty`, `porzuc`, `laser`, `kursor` | tak |
 | `widok` | tylko gdy `temu` jest mniejsze niż minuta. To zapas na czas, w którym wiadomość dociera. |
 | `kawalki` | nie, bo każdemu ruchowi osoby towarzyszy `widok` |
 | odrzucona z powodu błędnej treści | nie |
@@ -338,7 +348,7 @@ Serwer pamięta dla każdej osoby i tablicy środek ostatniego widoku i przybli�
   dostaje je w porcjach kawałków.
 - Serwer zapisuje i rozsyła naraz najwyżej 2 listy, które coś przywracają, na wszystkich tablicach razem. Następne czekają na
   swoją kolej.
-- Gdy na kartę czeka więcej niż 64 KB, przepadają jej `punkty`, `porzuc`, `kursor`, `widok` i `puls`. Ponad 1 MB serwer ją rozłącza.
+- Gdy na kartę czeka więcej niż 64 KB, przepadają jej `punkty`, `porzuc`, `laser`, `kursor`, `widok` i `puls`. Ponad 1 MB serwer ją rozłącza.
   Gdy limit przekracza osoba, traci tę swoją kartę, która najdłużej nie odebrała żadnej całej wiadomości. Gdy przekracza go serwer,
   taką kartę traci osoba, na którą czeka najwięcej bajtów. Kto wolno odbiera jedną porcję, nie traci więc przez ten limit
   połączenia, dopóki inni trzymają po dwie, także wtedy, gdy ich karty po rozłączeniu od razu wracają.

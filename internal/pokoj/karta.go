@@ -120,6 +120,8 @@ func (k *karta) obsluz(dane []byte, sluchacz Sluchacz) {
 		k.pokoj.zlec(func() { k.pokoj.przekazPunkty(k, w) })
 	case protokol.Porzuc:
 		k.pokoj.zlec(func() { k.pokoj.przekazPorzucenie(k, w) })
+	case protokol.Laser:
+		k.pokoj.zlec(func() { k.pokoj.przekazLaser(k, w) })
 	case protokol.Kursor:
 		k.pokoj.zlec(func() { k.pokoj.przekazKursor(k, w) })
 	case protokol.Widok:

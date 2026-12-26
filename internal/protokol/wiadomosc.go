@@ -3,6 +3,7 @@
 package protokol
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -44,6 +45,12 @@ type Porzuc struct {
 	ID uuid.UUID
 }
 
+// Laser to część śladu, który komuś właśnie świeci. Tresc ma jej punkty, a Obrys to prostokąt wokół nich.
+type Laser struct {
+	Obrys Obrys
+	Tresc json.RawMessage
+}
+
 // Kursor to miejsce, które ktoś wskazuje.
 type Kursor struct {
 	X int64 `json:"x"`
@@ -69,8 +76,8 @@ func (w Widok) Srodek() (x, y int64) {
 	return w.X + w.Szerokosc/2, w.Y + w.Wysokosc/2
 }
 
-// Czytaj zamienia JSON od przeglądarki na sprawdzoną wiadomość: Kawalki, Punkty, Porzuc, Kursor, Widok
-// albo ListaZmian. Błąd nadaje się do pokazania nadawcy. Razem z błędem listy zmian wraca ListaZmian z odczytanym identyfikatorem.
+// Czytaj zamienia JSON od przeglądarki na sprawdzoną wiadomość: Kawalki, Punkty, Porzuc, Laser, Kursor,
+// Widok albo ListaZmian. Błąd nadaje się do pokazania nadawcy. Razem z błędem listy zmian wraca ListaZmian z odczytanym identyfikatorem.
 func Czytaj(dane []byte) (any, error) {
 	if len(dane) > MaksRozmiar {
 		return nil, fmt.Errorf("wiadomość jest za duża: %d bajtów, a może mieć najwyżej %d", len(dane), MaksRozmiar)
@@ -89,6 +96,8 @@ func Czytaj(dane []byte) (any, error) {
 	case "porzuc":
 		id, err := czytajIDKreski(dane)
 		return Porzuc{ID: id}, err
+	case "laser":
+		return czytajLaser(dane)
 	case "kawalki":
 		return czytajSprawdzone[Kawalki](dane)
 	case "kursor":
