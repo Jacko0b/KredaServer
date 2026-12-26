@@ -26,8 +26,8 @@ odpowiada 403.
 
 Identyfikator to UUID z kreskami (36 znaków), wielkość liter nie ma znaczenia.
 Błędy mają treść `text/plain` po polsku, a błąd po stronie serwera to 500. Wyjątkiem są odpowiedzi 404 i 405 na nieznany
-adres lub metodę, których treść pochodzi z biblioteki Go, oraz 422 z JSON-em przy zakładaniu konta i zmianie nazwy tablicy. Treść żądania to JSON, najwyżej 4 KB,
-a inna daje 400.
+adres lub metodę, których treść pochodzi z biblioteki Go, oraz 422 z JSON-em przy zakładaniu konta i zmianie nazwy tablicy.
+Treść żądania to JSON, najwyżej 4 KB, a inna daje 400.
 
 ## Logowanie i sesja
 
@@ -95,6 +95,8 @@ wysyła części adresu po `#`, więc klucz trafia do serwera tylko w treści ż
 
 - Serwer obcina spacje z brzegów. Zostaje od 1 do 60 znaków Unicode (nie bajtów).
 - Nazwa bez żadnego widocznego znaku liczy się jako pusta. Znaki sterujące, także nowa linia, są odrzucane.
+- Prawo do zmiany rozstrzyga się w chwili zapisu. Kto w trakcie żądania przestał być członkiem, dostaje 404, a komu skończyła
+  się sesja, 401.
 
 ## Strona
 

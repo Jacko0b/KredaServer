@@ -59,7 +59,7 @@ func (a api) zmienNazwe(w http.ResponseWriter, r *http.Request, przepustka konta
 	case doPoprawy:
 		odpowiedzBledemPola(w, bladPola)
 	default:
-		bladSerwera(w, "zmiana nazwy tablicy", err)
+		odmowDostepu(w, "zmiana nazwy tablicy", err)
 	}
 }
 

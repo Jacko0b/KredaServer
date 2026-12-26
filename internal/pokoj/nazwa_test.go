@@ -2,7 +2,11 @@
 
 package pokoj
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/KredaWhiteboard/KredaServer/internal/konta"
+)
 
 func TestKartyDostajaNazwePrzyWejsciuIPoZmianie(t *testing.T) {
 	p, przepustka := nowePokoje(t)
@@ -14,7 +18,8 @@ func TestKartyDostajaNazwePrzyWejsciuIPoZmianie(t *testing.T) {
 		}
 	}
 
-	sprawdz(t, p.magazyn.ZmienNazwe(t.Context(), przepustka.Tablica(), "Plan lekcji"))
+	_, err := konta.Nowe(p.magazyn).ZmienNazwe(t.Context(), przepustka, "Plan lekcji")
+	sprawdz(t, err)
 	p.OglosNazwe(przepustka)
 
 	for _, k := range karty {

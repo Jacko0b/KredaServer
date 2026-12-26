@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 	"uuid"
@@ -91,7 +92,8 @@ func (k *Konta) MojeTablice(ctx context.Context, osoba Osoba) ([]magazyn.Tablica
 }
 
 // ZmienNazwe nadaje tablicy nową nazwę i zwraca ją w zapisanej postaci, bez spacji z brzegów. Może to każdy członek.
-// Nazwę do poprawienia opisuje BladPola.
+// Nazwę do poprawienia opisuje BladPola. Prawo rozstrzyga się w chwili zapisu, bo treść żądania mogła przyjść długo
+// po wydaniu przepustki. Kto je w tym czasie stracił, dostaje ErrBrakSesji albo ErrBrakTablicy.
 func (k *Konta) ZmienNazwe(ctx context.Context, p Przepustka, nazwa string) (string, error) {
 	if p.Pusta() {
 		return "", ErrPustaPrzepustka
@@ -100,7 +102,19 @@ func (k *Konta) ZmienNazwe(ctx context.Context, p Przepustka, nazwa string) (str
 	if err := sprawdzNazwe(nazwa); err != nil {
 		return "", err
 	}
-	return nazwa, k.magazyn.ZmienNazwe(ctx, p.tablica, nazwa)
+	err := k.magazyn.ZmienNazwe(ctx, p.tablica, nazwa, p.osoba.sesja, time.Now().Add(-waznoscSesji))
+	if errors.Is(err, magazyn.ErrBrak) {
+		return "", k.czegoBrak(ctx, p)
+	}
+	return nazwa, err
+}
+
+// czegoBrak mówi, dlaczego zapis odrzucił przepustkę: skończyła się sesja czy członkostwo.
+func (k *Konta) czegoBrak(ctx context.Context, p Przepustka) error {
+	if _, err := k.waznaSesja(ctx, p.osoba.sesja); err != nil {
+		return err
+	}
+	return ErrBrakTablicy
 }
 
 func sprawdzNazwe(nazwa string) error {
