@@ -55,8 +55,10 @@ func TestNieruszanaKartaDostajePulsTakzeGdyPingCzeka(t *testing.T) {
 			time.Sleep(czasPustegoPokoju + time.Second) // test musi poczekać na koniec gorutyny pokoju
 		}()
 
-		_, _, err = polaczenie.Read(t.Context()) // lista osób
-		sprawdz(t, err)
+		for range 2 { // lista osób i nazwa tablicy
+			_, _, err = polaczenie.Read(t.Context())
+			sprawdz(t, err)
+		}
 		for range 3 { // ping wychodzi po 20 sekundach, więc trzeci puls przychodzi w trakcie czekania na odpowiedź
 			przed := time.Now()
 			_, dane, err := polaczenie.Read(t.Context())

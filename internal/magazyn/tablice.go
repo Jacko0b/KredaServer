@@ -84,6 +84,12 @@ func (m *Magazyn) NazwaTablicy(ctx context.Context, tablica uuid.UUID) (string, 
 	return nazwa, brakZamiastPustego(err)
 }
 
+// ZmienNazwe zapisuje nową nazwę tablicy.
+func (m *Magazyn) ZmienNazwe(ctx context.Context, tablica uuid.UUID, nazwa string) error {
+	_, err := m.zapis.ExecContext(ctx, "UPDATE tablice SET nazwa = ? WHERE id = ?", nazwa, tablica)
+	return err
+}
+
 // TabliceOsoby zwraca tablice, których ta osoba jest członkiem, od najnowszej.
 func (m *Magazyn) TabliceOsoby(ctx context.Context, konto int64) ([]Tablica, error) {
 	return zbierz(ctx, m.odczyt, odczytajTablice, `

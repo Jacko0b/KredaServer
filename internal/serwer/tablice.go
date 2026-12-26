@@ -1,8 +1,9 @@
-// Lista moich tablic, tworzenie nowej i odczyt jednej.
+// Lista moich tablic, tworzenie nowej, odczyt jednej i zmiana jej nazwy.
 
 package serwer
 
 import (
+	"errors"
 	"net/http"
 	"time"
 	"uuid"
@@ -40,6 +41,26 @@ func (a api) utworzTablice(w http.ResponseWriter, r *http.Request, osoba konta.O
 		return
 	}
 	odpowiedzJSON(w, id)
+}
+
+func (a api) zmienNazwe(w http.ResponseWriter, r *http.Request, przepustka konta.Przepustka) {
+	var dane struct{ Nazwa string }
+	if !wczytajJSON(w, r, &dane, "nazwa") {
+		return
+	}
+	nazwa, err := a.konta.ZmienNazwe(r.Context(), przepustka, dane.Nazwa)
+	bladPola, doPoprawy := errors.AsType[konta.BladPola](err)
+	switch {
+	case err == nil:
+		a.pokoje.OglosNazwe(przepustka)
+		odpowiedzJSON(w, struct {
+			Nazwa string `json:"nazwa"`
+		}{nazwa})
+	case doPoprawy:
+		odpowiedzBledemPola(w, bladPola)
+	default:
+		bladSerwera(w, "zmiana nazwy tablicy", err)
+	}
 }
 
 func (a api) pobierzTablice(w http.ResponseWriter, r *http.Request, przepustka konta.Przepustka) {

@@ -131,10 +131,7 @@ func (a api) zalozKonto(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, konta.ErrZaproszenie):
 		zaproszenieNieDziala(w)
 	case doPoprawy:
-		odpowiedzJSONZeStatusem(w, http.StatusUnprocessableEntity, struct {
-			Pole  string `json:"pole"`
-			Powod string `json:"powod"`
-		}{bladPola.Pole, bladPola.Powod})
+		odpowiedzBledemPola(w, bladPola)
 	case r.Context().Err() != nil: // przeglądarka rozłączyła się w trakcie czekania
 	default:
 		bladSerwera(w, "zakładanie konta", err)

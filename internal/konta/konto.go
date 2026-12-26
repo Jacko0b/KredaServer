@@ -21,7 +21,7 @@ var (
 	errBrakKonta  = errors.New("nie ma konta o tym nicku")
 )
 
-// BladPola mówi osobie zakładającej konto, które pole ma poprawić ("nick" albo "haslo") i dlaczego.
+// BladPola mówi osobie, które pole formularza ma poprawić ("nick", "haslo" albo "nazwa") i dlaczego.
 type BladPola struct {
 	Pole, Powod string
 }

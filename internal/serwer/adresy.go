@@ -32,6 +32,7 @@ func (a api) adresy() []adres {
 		{"GET /api/tablice", a.zalogowany(a.mojeTablice)},
 		{"POST /api/tablice", a.zalogowany(a.utworzTablice)},
 		{"GET /api/tablice/{id}", a.czlonek(a.pobierzTablice)},
+		{"PATCH /api/tablice/{id}", a.czlonek(a.zmienNazwe)},
 		{"GET /api/tablice/{id}/ws", a.czlonek(a.rozmowa)},
 		{"GET /api/tablice/{id}/zaproszenia", a.wlasciciel(a.zaproszenia)},
 		{"POST /api/tablice/{id}/zaproszenia", a.wlasciciel(a.zapros)},

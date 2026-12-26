@@ -12,6 +12,7 @@ Konta, tablice i zaproszenia obsługuje HTTP, a rysowanie [rozmowa na żywo](#ro
 | `GET /api/tablice` | zalogowany | 200 i `{"nick", "tablice": [{"id", "nazwa", "rola", "utworzono"}]}`, od najnowszej. `utworzono` to czas UTC, np. `"2026-12-23T14:05:00Z"`. |
 | `POST /api/tablice` | zalogowany | 200 i UUID nowej tablicy jako tekst JSON, np. `"6f1c…"`. Autor zostaje jej właścicielem, a nazwę nadaje serwer. Treść żądania jest pomijana. |
 | `GET /api/tablice/{id}` | członek | 200 i `{"nazwa", "rola", "nick"}`. `nick` to pytająca osoba, zapisany tak samo jak w [`osoby`](#od-serwera). |
+| `PATCH /api/tablice/{id}` | członek | [zmiana nazwy](#nazwa-tablicy) |
 | `GET /api/tablice/{id}/ws` | członek | [rozmowa na żywo](#rozmowa-na-żywo) przez WebSocket, a na zwykłe żądanie 426 |
 | `/api/tablice/{id}/zaproszenia`, `/api/tablice/{id}/czlonkowie` | właściciel | [zapraszanie i usuwanie osób](#zaproszenia-i-członkowie) |
 | `GET /api/…`, każdy inny adres | każdy | 404 |
@@ -25,7 +26,7 @@ odpowiada 403.
 
 Identyfikator to UUID z kreskami (36 znaków), wielkość liter nie ma znaczenia.
 Błędy mają treść `text/plain` po polsku, a błąd po stronie serwera to 500. Wyjątkiem są odpowiedzi 404 i 405 na nieznany
-adres lub metodę, których treść pochodzi z biblioteki Go, oraz 422 przy zakładaniu konta. Treść żądania to JSON, najwyżej 4 KB,
+adres lub metodę, których treść pochodzi z biblioteki Go, oraz 422 z JSON-em przy zakładaniu konta i zmianie nazwy tablicy. Treść żądania to JSON, najwyżej 4 KB,
 a inna daje 400.
 
 ## Logowanie i sesja
@@ -82,6 +83,18 @@ wysyła części adresu po `#`, więc klucz trafia do serwera tylko w treści ż
   serwer liczy już skrót hasła, konto powstaje i zajmuje miejsce mimo rozłączenia.
 - Usunięta osoba od razu traci połączenie i dostaje 404, jakby tablicy nie było. Może wrócić tylko z zaproszeniem, więc jeśli
   zna czynny link, trzeba go cofnąć.
+
+## Nazwa tablicy
+
+`PATCH /api/tablice/{id}` przyjmuje `{"nazwa": "Plan lekcji"}`. Nazwę może zmienić każdy członek.
+
+| Odpowiedź | Kiedy |
+|---|---|
+| 200 i `{"nazwa"}` w zapisanej postaci | nazwa jest w bazie, a otwarte karty dostają [`nazwa`](#od-serwera) |
+| 422 i `{"pole": "nazwa", "powod"}` | nazwę trzeba poprawić. `powod` to zdanie dla użytkownika. |
+
+- Serwer obcina spacje z brzegów. Zostaje od 1 do 60 znaków Unicode (nie bajtów).
+- Nazwa bez żadnego widocznego znaku liczy się jako pusta. Znaki sterujące, także nowa linia, są odrzucane.
 
 ## Strona
 
@@ -158,6 +171,13 @@ Gdy karta znika z listy, znika też jej kursor i niedokończona kreska.
   {"karta": 2, "nick": "kuba"}]}
 ```
 
+**`nazwa`**: jak nazywa się tablica. Przychodzi zaraz po pierwszym `osoby` i po każdej [zmianie nazwy](#nazwa-tablicy), do
+wszystkich kart, także autora zmiany. Przy zmianach naraz ostatnia jest ta zapisana w bazie.
+
+```json
+{"typ": "nazwa", "nazwa": "Plan lekcji"}
+```
+
 **`kawalek`**: odpowiedź na jeden kawałek z prośby: cały kawałek albo różnice od wersji, którą karta podała. Przy `odNowa` trzeba
 najpierw zapomnieć, co karta w nim miała. Potem trzeba usunąć `usuniete`, a na końcu wstawić `elementy`. `kolejnosc` mówi,
 co leży wyżej. Element w kilku kawałkach przychodzi w każdym z nich.
@@ -223,7 +243,7 @@ stronie. Karta na niego [nie odpowiada](#po-utracie-połączenia).
 
 ### Kolejność przy wejściu
 
-1. Karta łączy się i dostaje `osoby`.
+1. Karta łączy się i dostaje `osoby`, a zaraz po nich `nazwa`.
 2. Wysyła `kawalki`. Serwer najpierw zapisuje ją na zmiany wszystkich tych kawałków, a dopiero potem je czyta, więc nic nie
    ginie.
 3. Kawałki przychodzą pojedynczo, w kolejności z prośby. Następną porcję serwer czyta dopiero, gdy wyśle poprzednią. Między

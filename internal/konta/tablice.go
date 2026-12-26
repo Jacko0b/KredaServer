@@ -5,10 +5,16 @@ package konta
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 	"uuid"
 
 	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
 )
+
+const maksZnakowNazwy = 60 // nazwy tablicy, liczonych jako znaki Unicode, a nie bajty
 
 var (
 	// ErrBrakTablicy znaczy, że tablicy nie ma albo ta osoba nie jest jej członkiem. Celowo nie wiadomo co z tych dwóch.
@@ -82,6 +88,37 @@ func (k *Konta) UtworzTablice(ctx context.Context, osoba Osoba) (uuid.UUID, erro
 // MojeTablice zwraca tablice tej osoby od najnowszej.
 func (k *Konta) MojeTablice(ctx context.Context, osoba Osoba) ([]magazyn.Tablica, error) {
 	return k.magazyn.TabliceOsoby(ctx, osoba.id)
+}
+
+// ZmienNazwe nadaje tablicy nową nazwę i zwraca ją w zapisanej postaci, bez spacji z brzegów. Może to każdy członek.
+// Nazwę do poprawienia opisuje BladPola.
+func (k *Konta) ZmienNazwe(ctx context.Context, p Przepustka, nazwa string) (string, error) {
+	if p.Pusta() {
+		return "", ErrPustaPrzepustka
+	}
+	nazwa = strings.TrimSpace(nazwa)
+	if err := sprawdzNazwe(nazwa); err != nil {
+		return "", err
+	}
+	return nazwa, k.magazyn.ZmienNazwe(ctx, p.tablica, nazwa)
+}
+
+func sprawdzNazwe(nazwa string) error {
+	znaki := utf8.RuneCountInString(nazwa)
+	switch {
+	case strings.ContainsFunc(nazwa, unicode.IsControl):
+		return BladPola{"nazwa", "Nazwa zawiera niedozwolone znaki."}
+	case !strings.ContainsFunc(nazwa, widoczny):
+		return BladPola{"nazwa", "Wpisz nazwę tablicy."}
+	case znaki > maksZnakowNazwy:
+		return BladPola{"nazwa", fmt.Sprintf("Nazwa może mieć najwyżej %d znaków. Ta ma %d.", maksZnakowNazwy, znaki)}
+	}
+	return nil
+}
+
+// widoczny mówi, czy znak zostawia ślad na ekranie. Niektóre litery Unicode, np. wypełniacze hangul, nie zostawiają.
+func widoczny(znak rune) bool {
+	return unicode.IsGraphic(znak) && !unicode.IsSpace(znak) && !unicode.Is(unicode.Other_Default_Ignorable_Code_Point, znak)
 }
 
 // NazwaIRola opisuje tablicę, na którą jest przepustka.

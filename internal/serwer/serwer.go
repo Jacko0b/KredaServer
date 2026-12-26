@@ -69,6 +69,14 @@ func odpowiedzJSONZeStatusem(w http.ResponseWriter, status int, dane any) {
 	}
 }
 
+// odpowiedzBledemPola mówi, które pole formularza trzeba poprawić i dlaczego.
+func odpowiedzBledemPola(w http.ResponseWriter, blad konta.BladPola) {
+	odpowiedzJSONZeStatusem(w, http.StatusUnprocessableEntity, struct {
+		Pole  string `json:"pole"`
+		Powod string `json:"powod"`
+	}{blad.Pole, blad.Powod})
+}
+
 func bladSerwera(w http.ResponseWriter, co string, err error) {
 	slog.Error(co, "blad", err)
 	http.Error(w, "Błąd serwera", http.StatusInternalServerError)
