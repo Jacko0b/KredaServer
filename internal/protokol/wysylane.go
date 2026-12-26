@@ -103,6 +103,15 @@ func KodujPunkty(karta int64, p Punkty) ([]byte, error) {
 	}{"punkty", karta, p.ID, p.Wyglad})
 }
 
+// KodujPorzuc mówi, że inna karta zrezygnowała z rysowanej kreski.
+func KodujPorzuc(karta int64, p Porzuc) ([]byte, error) {
+	return json.Marshal(struct {
+		Typ   string    `json:"typ"`
+		Karta int64     `json:"karta"`
+		ID    uuid.UUID `json:"id"`
+	}{"porzuc", karta, p.ID})
+}
+
 // KodujKursor przekazuje położenie kursora innej karty.
 func KodujKursor(karta int64, k Kursor) ([]byte, error) {
 	return json.Marshal(struct {

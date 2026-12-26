@@ -110,6 +110,8 @@ func (k *karta) obsluz(dane []byte) {
 		k.pokoj.zlec(func() { k.pokoj.pokazuj(k, w) })
 	case protokol.Punkty:
 		k.pokoj.zlec(func() { k.pokoj.przekazPunkty(k, w) })
+	case protokol.Porzuc:
+		k.pokoj.zlec(func() { k.pokoj.przekazPorzucenie(k, w) })
 	case protokol.Kursor:
 		k.pokoj.zlec(func() { k.pokoj.przekazKursor(k, w) })
 	case protokol.Widok:

@@ -5,6 +5,7 @@ package protokol
 import (
 	"errors"
 	"fmt"
+	"uuid"
 )
 
 const (
@@ -32,6 +33,11 @@ type Punkty struct {
 	Element
 }
 
+// Porzuc mówi, że autor zrezygnował z kreski, której części wysłał w Punkty.
+type Porzuc struct {
+	ID uuid.UUID
+}
+
 // Kursor to miejsce, które ktoś wskazuje.
 type Kursor struct {
 	X int64 `json:"x"`
@@ -46,8 +52,8 @@ type Widok struct {
 	Wysokosc  int64 `json:"wysokosc"`
 }
 
-// Czytaj zamienia JSON od przeglądarki na sprawdzoną wiadomość: Kawalki, Punkty, Kursor, Widok albo ListaZmian.
-// Błąd nadaje się do pokazania nadawcy. Razem z błędem listy zmian wraca ListaZmian z odczytanym identyfikatorem.
+// Czytaj zamienia JSON od przeglądarki na sprawdzoną wiadomość: Kawalki, Punkty, Porzuc, Kursor, Widok
+// albo ListaZmian. Błąd nadaje się do pokazania nadawcy. Razem z błędem listy zmian wraca ListaZmian z odczytanym identyfikatorem.
 func Czytaj(dane []byte) (any, error) {
 	if len(dane) > MaksRozmiar {
 		return nil, fmt.Errorf("wiadomość jest za duża: %d bajtów, a może mieć najwyżej %d", len(dane), MaksRozmiar)
@@ -63,6 +69,9 @@ func Czytaj(dane []byte) (any, error) {
 		return czytajZmiane(dane)
 	case "punkty":
 		return czytajPunkty(dane)
+	case "porzuc":
+		id, err := czytajIDKreski(dane)
+		return Porzuc{ID: id}, err
 	case "kawalki":
 		return czytajSprawdzone[Kawalki](dane)
 	case "kursor":
@@ -82,14 +91,19 @@ func czytajSprawdzone[T interface{ sprawdz() error }](dane []byte) (T, error) {
 	return wiadomosc, wiadomosc.sprawdz()
 }
 
-func czytajPunkty(dane []byte) (Punkty, error) {
+// czytajIDKreski odczytuje identyfikator kreski, która jest jeszcze rysowana.
+func czytajIDKreski(dane []byte) (uuid.UUID, error) {
 	var wspolne struct {
 		ID string `json:"id"`
 	}
 	if err := dekoduj(dane, &wspolne); err != nil {
-		return Punkty{}, err
+		return uuid.UUID{}, err
 	}
-	id, err := czytajID(wspolne.ID)
+	return czytajID(wspolne.ID)
+}
+
+func czytajPunkty(dane []byte) (Punkty, error) {
+	id, err := czytajIDKreski(dane)
 	if err != nil {
 		return Punkty{}, err
 	}
