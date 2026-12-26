@@ -9,7 +9,7 @@ Konta, tablice i zaproszenia obsługuje HTTP, a rysowanie [rozmowa na żywo](#ro
 | `DELETE /api/logowanie` | zalogowany | 204, kończy bieżącą sesję i usuwa ciasteczko |
 | `POST /api/konta` | kto ma ważne zaproszenie | [założenie konta](#zaproszenia-i-członkowie) |
 | `POST /api/dolaczenie` | zalogowany | [wejście na tablicę z zaproszenia](#zaproszenia-i-członkowie) |
-| `GET /api/tablice` | zalogowany | 200 i `{"nick", "tablice": [{"id", "nazwa", "rola", "utworzono"}]}`, od najnowszej. `utworzono` to czas UTC, np. `"2026-12-23T14:05:00Z"`. |
+| `GET /api/tablice` | zalogowany | 200 i `{"nick", "tablice": [{"id", "nazwa", "rola", "utworzono", "uzyto"}]}`, od ostatnio używanej przez pytającą osobę. `utworzono` to czas UTC, np. `"2026-12-23T14:05:00Z"`. `uzyto` mówi, kiedy ta osoba ostatnio [używała tablicy](#działanie-osoby-a-sesja). Gdy jeszcze na niej nie była, pola nie ma, a w kolejności liczy się `utworzono`. Przy remisie nowsza tablica jest pierwsza. |
 | `POST /api/tablice` | zalogowany | 200 i UUID nowej tablicy jako tekst JSON, np. `"6f1c…"`. Autor zostaje jej właścicielem, a nazwę nadaje serwer. Treść żądania jest pomijana. |
 | `GET /api/tablice/{id}` | członek | 200 i `{"nazwa", "rola", "nick"}`. `nick` to pytająca osoba, zapisany tak samo jak w [`osoby`](#od-serwera). |
 | `PATCH /api/tablice/{id}` | członek | [zmiana nazwy](#nazwa-tablicy) |
@@ -300,6 +300,10 @@ jest tylko wiadomość, za którą stoi działanie osoby:
 | `widok` | tylko gdy `temu` jest mniejsze niż minuta. To zapas na czas, w którym wiadomość dociera. |
 | `kawalki` | nie, bo każdemu ruchowi osoby towarzyszy `widok` |
 | odrzucona z powodu błędnej treści | nie |
+
+To samo działanie jest użyciem tablicy, według którego układa się lista z `GET /api/tablice`. Samo połączenie nim nie jest. Serwer
+zapisuje pierwsze działanie po połączeniu od razu, a następne najwyżej co 20 sekund, więc te z ostatnich 20 sekund przed
+rozłączeniem mogą przepaść.
 
 Włączenie i wyłączenie podążania jest działaniem, więc zeruje `temu`. Nie jest nim zmiana widoku przez podążanie ani jego koniec
 z powodu wyjścia tamtej osoby. Dzięki temu podążająca karta nie uchodzi też za tę, w której osoba ostatnio coś zrobiła.

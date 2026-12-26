@@ -16,6 +16,7 @@ type wpisListy struct {
 	Nazwa     string    `json:"nazwa"`
 	Rola      string    `json:"rola"`
 	Utworzono time.Time `json:"utworzono"`
+	Uzyto     time.Time `json:"uzyto,omitzero"`
 }
 
 func (a api) mojeTablice(w http.ResponseWriter, r *http.Request, osoba konta.Osoba) {
@@ -26,7 +27,7 @@ func (a api) mojeTablice(w http.ResponseWriter, r *http.Request, osoba konta.Oso
 	}
 	lista := make([]wpisListy, len(tablice))
 	for i, t := range tablice {
-		lista[i] = wpisListy{ID: t.ID, Nazwa: t.Nazwa, Rola: string(t.Rola), Utworzono: t.Utworzono}
+		lista[i] = wpisListy{ID: t.ID, Nazwa: t.Nazwa, Rola: string(t.Rola), Utworzono: t.Utworzono, Uzyto: t.Uzyto}
 	}
 	odpowiedzJSON(w, struct {
 		Nick    string      `json:"nick"`

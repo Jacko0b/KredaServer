@@ -1,4 +1,5 @@
 // Osoby, które trzymają otwartą tablicę: koniec ich prawa kończy kontekst, więc nie trzeba pytać o nie bazy.
+// Ich działania przedłużają sesję i zapisują, kiedy używały tablicy.
 
 package konta
 
@@ -6,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -16,14 +18,20 @@ const coIleSprawdzac = 20 * time.Second
 
 // Obecnosc to jedna otwarta tablica jednej osoby.
 type Obecnosc struct {
-	przepustka  Przepustka
-	przerwij    context.CancelCauseFunc
-	odezwalaSie atomic.Bool // od ostatniego sprawdzenia
+	przepustka        Przepustka
+	przerwij          context.CancelCauseFunc
+	ostatnieDzialanie atomic.Int64 // milisekundy od 1970 roku; 0, gdy od sprawdzenia działania nie było
+
+	// Pierwsze działanie nie czeka na zegar, bo krótka wizyta skończyłaby się przed sprawdzeniem.
+	pierwszeDzialanie chan struct{}
+	zglosPierwsze     sync.Once
 }
 
-// OdezwalaSie mówi, że osoba używa tablicy, więc jej sesja ma trwać. Nie pyta bazy, więc można wołać ją często.
+// OdezwalaSie mówi, że osoba używa tablicy, więc jej sesja ma trwać, a tablica trafić na początek jej listy. Nie pyta
+// bazy i nie czeka, więc można wołać ją często.
 func (o *Obecnosc) OdezwalaSie() {
-	o.odezwalaSie.Store(true)
+	o.ostatnieDzialanie.Store(time.Now().UnixMilli())
+	o.zglosPierwsze.Do(func() { close(o.pierwszeDzialanie) })
 }
 
 // Wyszla trzeba wywołać, gdy osoba zamyka tablicę.
@@ -38,7 +46,7 @@ func (k *Konta) DopokiMaPrawo(ctx context.Context, p Przepustka) (context.Contex
 		return nil, nil, ErrPustaPrzepustka
 	}
 	ctx, przerwij := context.WithCancelCause(ctx)
-	o := &Obecnosc{przepustka: p, przerwij: przerwij}
+	o := &Obecnosc{przepustka: p, przerwij: przerwij, pierwszeDzialanie: make(chan struct{})}
 	k.obecni.Store(o, nil)
 	context.AfterFunc(ctx, func() { k.obecni.Delete(o) })
 
@@ -55,20 +63,23 @@ func (k *Konta) DopokiMaPrawo(ctx context.Context, p Przepustka) (context.Contex
 func (k *Konta) pilnuj(ctx context.Context, o *Obecnosc) {
 	zegar := time.NewTicker(coIleSprawdzac)
 	defer zegar.Stop()
+	pierwszeDzialanie := o.pierwszeDzialanie
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-pierwszeDzialanie:
+			pierwszeDzialanie = nil // zamknięty kanał budziłby bez końca
 		case <-zegar.C:
-			err := k.sprawdzPonownie(ctx, o)
-			switch {
-			case err == nil:
-			case errors.Is(err, ErrBrakSesji), errors.Is(err, ErrBrakTablicy):
-				o.przerwij(nil)
-			case ctx.Err() == nil: // po wyjściu osoby przerwane zapytanie jest zwyczajne
-				slog.Error("sprawdzanie prawa do otwartej tablicy", "blad", err)
-				o.przerwij(err)
-			}
+		}
+		err := k.sprawdzPonownie(ctx, o)
+		switch {
+		case err == nil:
+		case errors.Is(err, ErrBrakSesji), errors.Is(err, ErrBrakTablicy):
+			o.przerwij(nil)
+		case ctx.Err() == nil: // po wyjściu osoby przerwane zapytanie jest zwyczajne
+			slog.Error("sprawdzanie prawa do otwartej tablicy", "blad", err)
+			o.przerwij(err)
 		}
 	}
 }
@@ -83,10 +94,15 @@ func (k *Konta) sprawdzPonownie(ctx context.Context, o *Obecnosc) error {
 	if _, err := k.WydajPrzepustke(ctx, osoba, o.przepustka.tablica); err != nil {
 		return err
 	}
-	if o.odezwalaSie.Swap(false) {
-		return k.odnotujUzycie(ctx, osoba.sesja, sesja.Uzyto)
+	dzialanie := o.ostatnieDzialanie.Swap(0)
+	if dzialanie == 0 {
+		return nil
 	}
-	return nil
+	if err := k.odnotujUzycie(ctx, osoba.sesja, sesja.Uzyto); err != nil {
+		return err
+	}
+	// Chwila działania, a nie zapisu: inaczej druga karta mogłaby wyprzedzić tablicę użytą później.
+	return k.magazyn.ZapiszOdwiedziny(ctx, o.przepustka.tablica, osoba.id, time.UnixMilli(dzialanie))
 }
 
 func (k *Konta) przerwijObecnych(dotyczy func(Przepustka) bool) {
