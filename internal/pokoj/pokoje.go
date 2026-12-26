@@ -72,10 +72,19 @@ func Nowe(m *magazyn.Magazyn) *Pokoje {
 	}
 }
 
+// Sluchacz dowiaduje się, co osoba robi w jednej karcie. Pokój woła go po kolei, nigdy naraz.
+type Sluchacz struct {
+	// OdezwalaSie przychodzi po każdej wiadomości, która świadczy, że osoba używa tablicy.
+	OdezwalaSie func()
+	// Patrzy podaje środek widoku karty, przybliżenie i chwilę ostatniego działania osoby w niej.
+	Patrzy func(x, y int64, przyblizenie float64, kiedy time.Time)
+	// Konczy przychodzi po ostatniej wiadomości, a Zamknij czeka, aż wróci.
+	Konczy func()
+}
+
 // Rozmawiaj prowadzi rozmowę z jedną kartą przeglądarki i wraca po zamknięciu połączenia. Koniec ctx oznacza,
-// że osoba straciła prawo do tablicy, chyba że ma inną przyczynę niż context.Canceled. Pokój woła odezwalaSie po każdej
-// wiadomości, która świadczy, że osoba używa tablicy.
-func (p *Pokoje) Rozmawiaj(ctx context.Context, przepustka konta.Przepustka, polaczenie Polaczenie, odezwalaSie func()) {
+// że osoba straciła prawo do tablicy, chyba że ma inną przyczynę niż context.Canceled.
+func (p *Pokoje) Rozmawiaj(ctx context.Context, przepustka konta.Przepustka, polaczenie Polaczenie, sluchacz Sluchacz) {
 	polaczenie.SetReadLimit(protokol.MaksRozmiar)
 	ctx, przerwij := context.WithCancelCause(ctx)
 	defer przerwij(nil)
@@ -89,9 +98,10 @@ func (p *Pokoje) Rozmawiaj(ctx context.Context, przepustka konta.Przepustka, pol
 		return
 	}
 	defer p.wyjdz(przepustka, pok)
+	defer sluchacz.Konczy() // przed wyjdz, bo po nim serwer może już zamknąć bazę
 	defer context.AfterFunc(p.koniec, func() { przerwij(errSerwerKonczy) })()
 
-	nowaKarta(ctx, przerwij, polaczenie.Conn, pok.pokoj, o).rozmawiaj(odezwalaSie)
+	nowaKarta(ctx, przerwij, polaczenie.Conn, pok.pokoj, o).rozmawiaj(sluchacz)
 }
 
 // Zamknij kończy wszystkie rozmowy i czeka, aż listy zmian, które serwer już odebrał, będą w bazie. Po końcu ctx

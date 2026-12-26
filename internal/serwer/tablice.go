@@ -64,15 +64,31 @@ func (a api) zmienNazwe(w http.ResponseWriter, r *http.Request, przepustka konta
 	}
 }
 
+type ostatniWidok struct {
+	X            int64   `json:"x"`
+	Y            int64   `json:"y"`
+	Przyblizenie float64 `json:"przyblizenie"`
+}
+
 func (a api) pobierzTablice(w http.ResponseWriter, r *http.Request, przepustka konta.Przepustka) {
 	nazwa, rola, err := a.konta.NazwaIRola(r.Context(), przepustka)
 	if err != nil {
 		bladSerwera(w, "odczyt tablicy", err)
 		return
 	}
+	zapamietany, err := a.konta.OstatniWidok(r.Context(), przepustka)
+	if err != nil {
+		bladSerwera(w, "odczyt ostatniego widoku", err)
+		return
+	}
+	var widok *ostatniWidok
+	if zapamietany != nil {
+		widok = &ostatniWidok{zapamietany.X, zapamietany.Y, zapamietany.Przyblizenie}
+	}
 	odpowiedzJSON(w, struct {
-		Nazwa string `json:"nazwa"`
-		Rola  string `json:"rola"`
-		Nick  string `json:"nick"`
-	}{nazwa, rola, przepustka.Nick()})
+		Nazwa        string        `json:"nazwa"`
+		Rola         string        `json:"rola"`
+		Nick         string        `json:"nick"`
+		OstatniWidok *ostatniWidok `json:"ostatniWidok,omitempty"`
+	}{nazwa, rola, przepustka.Nick(), widok})
 }

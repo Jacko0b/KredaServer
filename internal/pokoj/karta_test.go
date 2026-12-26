@@ -60,7 +60,7 @@ func TestNieruszanaKartaDostajePulsTakzeGdyPingCzeka(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			p.Rozmawiaj(t.Context(), przepustka, polaczenie, func() { uzycia.Add(1) })
+			p.Rozmawiaj(t.Context(), przepustka, polaczenie, sluchaczUzyc(func() { uzycia.Add(1) }))
 		}))
 		polaczenie, _, err := websocket.Dial(t.Context(), serwer.URL, &websocket.DialOptions{ //nolint:bodyclose // biblioteka zamyka treść sama
 			HTTPClient: serwer.Client(),

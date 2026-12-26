@@ -1,5 +1,5 @@
 // Osoby, które trzymają otwartą tablicę: koniec ich prawa kończy kontekst, więc nie trzeba pytać o nie bazy.
-// Ich działania przedłużają sesję i zapisują, kiedy używały tablicy.
+// Ich działania przedłużają sesję i zapisują, kiedy używały tablicy, a widok kart zostaje na następne wejście.
 
 package konta
 
@@ -10,6 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
 )
 
 // O usunięciu i wylogowaniu obecni dowiadują się od razu. Sprawdzanie co jakiś czas jest dla zmian, które robi osobna
@@ -18,6 +20,7 @@ const coIleSprawdzac = 20 * time.Second
 
 // Obecnosc to jedna otwarta tablica jednej osoby.
 type Obecnosc struct {
+	konta             *Konta
 	przepustka        Przepustka
 	przerwij          context.CancelCauseFunc
 	ostatnieDzialanie atomic.Int64 // milisekundy od 1970 roku; 0, gdy od sprawdzenia działania nie było
@@ -25,6 +28,10 @@ type Obecnosc struct {
 	// Pierwsze działanie nie czeka na zegar, bo krótka wizyta skończyłaby się przed sprawdzeniem.
 	pierwszeDzialanie chan struct{}
 	zglosPierwsze     sync.Once
+
+	widok         atomic.Pointer[magazyn.OstatniWidok] // ostatni z karty, nil, dopóki go nie podała
+	zapisWidoku   sync.Mutex                           // zapisy idą po kolei i chroni pole niżej
+	zapisanyWidok *magazyn.OstatniWidok
 }
 
 // OdezwalaSie mówi, że osoba używa tablicy, więc jej sesja ma trwać, a tablica trafić na początek jej listy. Nie pyta
@@ -34,8 +41,12 @@ func (o *Obecnosc) OdezwalaSie() {
 	o.zglosPierwsze.Do(func() { close(o.pierwszeDzialanie) })
 }
 
-// Wyszla trzeba wywołać, gdy osoba zamyka tablicę.
+// Wyszla trzeba wywołać, gdy osoba zamyka tablicę. Zapisuje jej ostatni widok, więc baza musi być jeszcze otwarta.
+// Powtórzone nic nie zmienia.
 func (o *Obecnosc) Wyszla() {
+	if err := o.konta.zapiszWidok(context.Background(), o); err != nil {
+		slog.Error("zapis ostatniego widoku", "blad", err)
+	}
 	o.przerwij(nil)
 }
 
@@ -46,7 +57,7 @@ func (k *Konta) DopokiMaPrawo(ctx context.Context, p Przepustka) (context.Contex
 		return nil, nil, ErrPustaPrzepustka
 	}
 	ctx, przerwij := context.WithCancelCause(ctx)
-	o := &Obecnosc{przepustka: p, przerwij: przerwij, pierwszeDzialanie: make(chan struct{})}
+	o := &Obecnosc{konta: k, przepustka: p, przerwij: przerwij, pierwszeDzialanie: make(chan struct{})}
 	k.obecni.Store(o, nil)
 	context.AfterFunc(ctx, func() { k.obecni.Delete(o) })
 
@@ -92,6 +103,10 @@ func (k *Konta) sprawdzPonownie(ctx context.Context, o *Obecnosc) error {
 		return err
 	}
 	if _, err := k.WydajPrzepustke(ctx, osoba, o.przepustka.tablica); err != nil {
+		return err
+	}
+	// Przed warunkiem niżej, bo widok karty, która podąża za kimś, zmienia się także bez działania osoby.
+	if err := k.zapiszWidok(ctx, o); err != nil {
 		return err
 	}
 	dzialanie := o.ostatnieDzialanie.Swap(0)

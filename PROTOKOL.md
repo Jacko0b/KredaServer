@@ -11,7 +11,7 @@ Konta, tablice i zaproszenia obsługuje HTTP, a rysowanie [rozmowa na żywo](#ro
 | `POST /api/dolaczenie` | zalogowany | [wejście na tablicę z zaproszenia](#zaproszenia-i-członkowie) |
 | `GET /api/tablice` | zalogowany | 200 i `{"nick", "tablice": [{"id", "nazwa", "rola", "utworzono", "uzyto"}]}`, od ostatnio używanej przez pytającą osobę. `utworzono` to czas UTC, np. `"2026-12-23T14:05:00Z"`. `uzyto` mówi, kiedy ta osoba ostatnio [używała tablicy](#działanie-osoby-a-sesja). Gdy jeszcze na niej nie była, pola nie ma, a w kolejności liczy się `utworzono`. Przy remisie nowsza tablica jest pierwsza. |
 | `POST /api/tablice` | zalogowany | 200 i UUID nowej tablicy jako tekst JSON, np. `"6f1c…"`. Autor zostaje jej właścicielem, a nazwę nadaje serwer. Treść żądania jest pomijana. |
-| `GET /api/tablice/{id}` | członek | 200 i `{"nazwa", "rola", "nick"}`. `nick` to pytająca osoba, zapisany tak samo jak w [`osoby`](#od-serwera). |
+| `GET /api/tablice/{id}` | członek | 200 i `{"nazwa", "rola", "nick", "ostatniWidok"}`. `nick` to pytająca osoba, zapisany tak samo jak w [`osoby`](#od-serwera), a `ostatniWidok` to [miejsce, w którym zostawiła tablicę](#ostatni-widok). |
 | `PATCH /api/tablice/{id}` | członek | [zmiana nazwy](#nazwa-tablicy) |
 | `GET /api/tablice/{id}/ws` | członek | [rozmowa na żywo](#rozmowa-na-żywo) przez WebSocket, a na zwykłe żądanie 426 |
 | `/api/tablice/{id}/zaproszenia`, `/api/tablice/{id}/czlonkowie` | właściciel | [zapraszanie i usuwanie osób](#zaproszenia-i-członkowie) |
@@ -164,15 +164,16 @@ bazy, a jak długo świeci, [decyduje przeglądarka](https://github.com/Jacko0b/
 ```
 
 **`kursor`** i **`widok`**: gdzie jest kursor i jaki prostokąt tablicy widać na ekranie. Bok widoku ma od 1 do 1 000 000.
+`przyblizenie` (1 to 100%) ma od 0.5 do 4. Widok bez niego nie jest [zapamiętywany](#ostatni-widok).
 `temu` mówi, ile milisekund wcześniej osoba ostatnio coś zrobiła w tej karcie, czyli zmieniła widok albo tablicę: od 0 do
 2 592 000 000 (30 dni), a brak pola znaczy 0. Po powrocie połączenia karta wysyła widok z prawdziwym `temu`, żeby sam
 powrót nie wyglądał na działanie. `za` to numer konta osoby, za której widokiem ta karta [podąża](#podążanie). Brak pola albo
 0 znaczy, że za nikim, a serwer przekazuje wtedy widok bez `za`. Karta wysyła `widok` także wtedy, gdy zaczyna albo kończy
-podążać. Serwer pamięta kursor i widok tylko do końca połączenia.
+podążać. Serwer pamięta kursor tylko do końca połączenia, a z widoku zostaje [ostatni](#ostatni-widok).
 
 ```json
 {"typ": "kursor", "x": 512, "y": -80}
-{"typ": "widok", "x": 0, "y": 0, "szerokosc": 19200, "wysokosc": 10800, "temu": 0, "za": 4}
+{"typ": "widok", "x": 0, "y": 0, "szerokosc": 19200, "wysokosc": 10800, "przyblizenie": 1, "temu": 0, "za": 4}
 ```
 
 ### Od serwera
@@ -320,6 +321,21 @@ z powodu wyjścia tamtej osoby. Dzięki temu podążająca karta nie uchodzi te�
 
 Inne wiadomości karta wysyła tylko wtedy, gdy osoba coś robi albo połączenie wraca, a nigdy w stałych odstępach. Dlatego nie
 odpowiada też na `puls`.
+
+### Ostatni widok
+
+Serwer pamięta dla każdej osoby i tablicy środek ostatniego widoku i przybliżenie. Dostaje je tylko ta osoba, w
+`GET /api/tablice/{id}`:
+
+```json
+{"nazwa": "Plan lekcji", "rola": "czlonek", "nick": "ola", "ostatniWidok": {"x": 9600, "y": 5400, "przyblizenie": 1.5}}
+```
+
+- `x` i `y` to punkt na środku ekranu. Pola `ostatniWidok` nie ma, dopóki karta tej osoby nie przysłała widoku
+  z przybliżeniem.
+- Z kilku kart tej osoby liczy się ta, w której ostatnio coś zrobiła (`temu`), także gdy zamknie się wcześniej niż pozostałe.
+- Widok otwartej karty jest w odpowiedzi od razu. Do bazy trafia co 20 sekund i po zamknięciu połączenia, więc nagłe
+  zatrzymanie serwera może cofnąć go najwyżej o tyle.
 
 ### Limity
 
