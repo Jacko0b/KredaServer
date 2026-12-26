@@ -122,6 +122,15 @@ func KodujPorzuc(karta int64, p Porzuc) ([]byte, error) {
 	}{"porzuc", karta, p.ID})
 }
 
+// KodujLaser przekazuje część śladu lasera innej karty.
+func KodujLaser(karta int64, l Laser) ([]byte, error) {
+	return json.Marshal(struct {
+		Typ   string         `json:"typ"`
+		Karta int64          `json:"karta"`
+		Tresc jsontext.Value `json:",embed"`
+	}{"laser", karta, jsontext.Value(l.Tresc)})
+}
+
 // KodujKursor przekazuje położenie kursora innej karty.
 func KodujKursor(karta int64, k Kursor) ([]byte, error) {
 	return json.Marshal(struct {

@@ -154,6 +154,12 @@ func (p *pokoj) przekazPunkty(autor *karta, w protokol.Punkty) {
 	p.przekazNaZywo(autor, dane, err, func(k *karta) bool { return k.widzi(kawalki) })
 }
 
+func (p *pokoj) przekazLaser(autor *karta, w protokol.Laser) {
+	kawalki := magazyn.Obrys(w.Obrys).Kawalki()
+	dane, err := protokol.KodujLaser(autor.nr, w)
+	p.przekazNaZywo(autor, dane, err, func(k *karta) bool { return k.widzi(kawalki) })
+}
+
 // przekazPorzucenie mówi o tym wszystkim, bo pokój nie pamięta, przez które kawałki szła kreska.
 func (p *pokoj) przekazPorzucenie(autor *karta, w protokol.Porzuc) {
 	dane, err := protokol.KodujPorzuc(autor.nr, w)
