@@ -115,6 +115,7 @@ type odebrana struct {
 	ID        string
 	X, Y      int64
 	Temu      int64
+	Za        int64
 	Wersja    int64
 	Powod     string
 	Nazwa     string

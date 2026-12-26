@@ -18,6 +18,10 @@ const (
 	coIlePodtrzymanie = 20 * time.Second       // tyle samo jest na odpowiedź
 	coIlePuls         = 10 * time.Second       // przeglądarka uznaje połączenie za zerwane po 30 sekundach ciszy
 	czasPozegnania    = 500 * time.Millisecond // potem serwer zrywa połączenie bez czekania na odpowiedź
+
+	// Widok wysyła też karta, której nikt nie rusza, gdy podąża za inną osobą. Od działania mija trochę czasu, zanim widok
+	// dotrze na serwer, a przy 14 dniach ważności sesji minuta zapasu nic nie znaczy.
+	swiezeDzialanie = time.Minute
 )
 
 // Koniec ctx nie może przerywać samych operacji na połączeniu, bo biblioteka zerwałaby je bez podania powodu. Dlatego
@@ -93,17 +97,19 @@ func (k *karta) czytaj(odezwalaSie func()) {
 			k.przerwij(errZaCzesto)
 			continue
 		}
-		odezwalaSie()
-		k.obsluz(dane)
+		k.obsluz(dane, odezwalaSie)
 	}
 }
 
-func (k *karta) obsluz(dane []byte) {
+func (k *karta) obsluz(dane []byte, odezwalaSie func()) {
 	wiadomosc, err := protokol.Czytaj(dane)
 	if err != nil {
 		lista, _ := wiadomosc.(protokol.ListaZmian) // inne wiadomości nie mają identyfikatora
 		k.odrzuc(lista.ID, err)
 		return
+	}
+	if jestDzialaniem(wiadomosc) {
+		odezwalaSie()
 	}
 	switch w := wiadomosc.(type) {
 	case protokol.ListaZmian:
@@ -118,6 +124,18 @@ func (k *karta) obsluz(dane []byte) {
 		k.pokoj.zlec(func() { k.pokoj.przekazKursor(k, w) })
 	case protokol.Widok:
 		k.pokoj.zlec(func() { k.pokoj.przekazWidok(k, w) })
+	}
+}
+
+// jestDzialaniem odróżnia wiadomość, za którą stoi osoba, od tej, którą karta mogła wysłać sama.
+func jestDzialaniem(wiadomosc any) bool {
+	switch w := wiadomosc.(type) {
+	case protokol.Kawalki:
+		return false // każdemu ruchowi osoby towarzyszy też widok
+	case protokol.Widok:
+		return w.Temu < swiezeDzialanie.Milliseconds()
+	default:
+		return true
 	}
 }
 

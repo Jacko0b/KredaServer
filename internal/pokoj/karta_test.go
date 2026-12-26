@@ -4,6 +4,7 @@ package pokoj
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -14,18 +15,36 @@ import (
 	"github.com/coder/websocket"
 )
 
-func TestUzyciemJestWiadomoscANieSamoPolaczenie(t *testing.T) {
+func TestUzyciemJestTylkoDzialanieOsoby(t *testing.T) {
 	t.Parallel()
+	widok := func(temu int) string {
+		return fmt.Sprintf(`{"typ":"widok","x":0,"y":0,"szerokosc":300,"wysokosc":200,"temu":%d}`, temu)
+	}
 	p, przepustka := nowePokoje(t)
 	b := polacz(t, p, przepustka)
-	b.odbierz("osoby")
-	if ile := b.odezwalaSie.Load(); ile != 0 {
-		t.Errorf("przed pierwszą wiadomością: %d użyć", ile)
-	}
-	b.wyslij(patrzTu)
-	b.odbierz("kawalek")
-	if ile := b.odezwalaSie.Load(); ile != 1 {
-		t.Errorf("po jednej wiadomości: %d użyć", ile)
+	for _, krok := range []struct {
+		nazwa, wiadomosc string
+		uzycia           int64
+	}{
+		{"prośba o kawałki", patrzTu, 0},
+		{"widok minutę po działaniu", widok(60_000), 0},
+		{"błędna wiadomość", `{"typ":"kursor","x":"1","y":0}`, 0},
+		{"widok tuż przed upływem minuty", widok(59_999), 1},
+		{"kursor", `{"typ":"kursor","x":0,"y":0}`, 1},
+		{"punkty", `{"typ":"punkty","id":"1b4e28ba-2fa1-41d2-883f-0016d3cca427","x":0,"y":0,"przesuniecia":[],"kolor":"#000000","grubosc":40,"krycie":100}`, 1},
+		{"porzucenie kreski", `{"typ":"porzuc","id":"1b4e28ba-2fa1-41d2-883f-0016d3cca427"}`, 1},
+		{"zmiana", dodanie(), 1},
+	} {
+		przed := b.odezwalaSie.Load()
+		b.wyslij(krok.wiadomosc)
+		// Karta czyta po kolei, więc ten błąd przychodzi dopiero po obsłużeniu poprzedniej wiadomości.
+		b.wyslij("to nie JSON")
+		for b.odbierz("blad").Powod != "to nie jest poprawny JSON" {
+			continue
+		}
+		if ile := b.odezwalaSie.Load() - przed; ile != krok.uzycia {
+			t.Errorf("%s: użyć %d, a miało być %d", krok.nazwa, ile, krok.uzycia)
+		}
 	}
 }
 

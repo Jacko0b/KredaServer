@@ -50,8 +50,8 @@ Treść żądania to JSON, najwyżej 4 KB, a inna daje 400.
 - Ciasteczko `__Host-kreda` ma `Secure`, `HttpOnly`, `SameSite=Lax` i `Path=/`. Chromium przyjmuje je także na
   `http://localhost`.
 - O ważności sesji decyduje serwer: kończy się po 14 dniach bez użycia, po wylogowaniu i po zmianie hasła. Użyciem jest każde
-  żądanie zalogowanej osoby, także wejście do rozmowy na żywo, i każda jej wiadomość w tej rozmowie. Sama otwarta karta
-  i odpowiedzi na ping nim nie są. Czas użycia serwer zapisuje z dokładnością do godziny.
+  żądanie zalogowanej osoby, także wejście do rozmowy na żywo, i każde [działanie](#działanie-osoby-a-sesja) w tej rozmowie.
+  Sama otwarta karta i odpowiedzi na ping nim nie są. Czas użycia serwer zapisuje z dokładnością do godziny.
 
 ## Zaproszenia i członkowie
 
@@ -156,11 +156,12 @@ Gotowa kreska o tym `id` już nie przyjdzie.
 **`kursor`** i **`widok`**: gdzie jest kursor i jaki prostokąt tablicy widać na ekranie. Bok widoku ma od 1 do 1 000 000.
 `temu` mówi, ile milisekund wcześniej osoba ostatnio coś zrobiła w tej karcie, czyli zmieniła widok albo tablicę: od 0 do
 2 592 000 000 (30 dni), a brak pola znaczy 0. Po powrocie połączenia karta wysyła widok z prawdziwym `temu`, żeby sam powrót nie
-wyglądał na działanie. Serwer pamięta kursor i widok tylko do końca połączenia.
+wyglądał na działanie. `za` to numer konta osoby, za której widokiem ta karta [podąża](#podążanie). Brak pola albo 0 znaczy, że
+za nikim, a serwer przekazuje wtedy widok bez `za`. Karta wysyła `widok` także wtedy, gdy zaczyna albo kończy podążać. Serwer pamięta kursor i widok tylko do końca połączenia.
 
 ```json
 {"typ": "kursor", "x": 512, "y": -80}
-{"typ": "widok", "x": 0, "y": 0, "szerokosc": 19200, "wysokosc": 10800, "temu": 0}
+{"typ": "widok", "x": 0, "y": 0, "szerokosc": 19200, "wysokosc": 10800, "temu": 0, "za": 4}
 ```
 
 ### Od serwera
@@ -244,7 +245,7 @@ Dostają to wszystkie pozostałe karty, także te, które tej kreski nie widzia�
 ```
 
 **`puls`**: połączenie działa. Przychodzi co 10 sekund, także gdy na tablicy nic się nie dzieje, bo pingów przeglądarka nie pokazuje
-stronie. Karta na niego [nie odpowiada](#po-utracie-połączenia).
+stronie. Karta na niego [nie odpowiada](#działanie-osoby-a-sesja).
 
 ```json
 {"typ": "puls"}
@@ -270,6 +271,40 @@ Którą wersję kawałka karta zna i może podać w następnej prośbie:
   `kawalek` się nie liczy, bo `zmiana` do niej może dopiero iść.
 - Po nowej prośbie serwer zaczyna niedokończony kawałek od początku, ale porcja wysłana wcześniej może jeszcze przyjść. Karta,
   która podała wersję 0, pomija więc porcje tego kawałka aż do tej z `odNowa`.
+
+### Podążanie
+
+Karta może iść za widokiem innej osoby, dopóki jej osoba sama nie ruszy tablicy. Podążanie kończy się też, gdy tamta osoba
+zniknie z `osoby` albo nie wiadomo, na co patrzy, więc także po utracie połączenia. Samo nie wraca.
+
+Cel ustala przeglądarka. Nie jest nim zawsze widok wybranej osoby, bo ona też może za kimś podążać:
+
+1. Karta bierze widok wybranej osoby z tej jej karty, w której osoba ostatnio coś zrobiła, czyli z najmniejszym `temu`.
+2. Jeśli ten widok ma `za`, a wskazana osoba jest na tablicy i jej widok jest znany, karta przechodzi do niej i powtarza krok 1.
+3. Celem jest widok, na którym ta droga się kończy.
+4. Gdy droga wraca do osoby z tej karty albo do kogoś, kto już na niej był, celu nie ma i widok stoi.
+
+Dwie osoby podążające za sobą nawzajem stoją więc w miejscu, a gdy jedna ruszy tablicę, druga idzie za nią. Tak samo jest przy
+trzech i więcej. Bez tej reguły każdy ruch wracałby do osoby, która go zaczęła, a przy różnych ekranach widok coraz bardziej by się
+oddalał.
+
+### Działanie osoby a sesja
+
+Podążająca karta wysyła `widok` i `kawalki`, choć nikt jej nie rusza. Zapomniana nie może tak przedłużać sesji, więc jej użyciem
+jest tylko wiadomość, za którą stoi działanie osoby:
+
+| Wiadomość | Czy przedłuża sesję |
+|---|---|
+| `zmiana`, `punkty`, `porzuc`, `kursor` | tak |
+| `widok` | tylko gdy `temu` jest mniejsze niż minuta. To zapas na czas, w którym wiadomość dociera. |
+| `kawalki` | nie, bo każdemu ruchowi osoby towarzyszy `widok` |
+| odrzucona z powodu błędnej treści | nie |
+
+Włączenie i wyłączenie podążania jest działaniem, więc zeruje `temu`. Nie jest nim zmiana widoku przez podążanie ani jego koniec
+z powodu wyjścia tamtej osoby. Dzięki temu podążająca karta nie uchodzi też za tę, w której osoba ostatnio coś zrobiła.
+
+Inne wiadomości karta wysyła tylko wtedy, gdy osoba coś robi albo połączenie wraca, a nigdy w stałych odstępach. Dlatego nie
+odpowiada też na `puls`.
 
 ### Limity
 
@@ -317,8 +352,7 @@ do innych także wtedy, gdy autor rozłączył się przed potwierdzeniem. Wyjąt
 zabraknie czasu, zostają bez zapisu i bez potwierdzenia.
 
 Usunięcie z tablicy i wylogowanie zamykają połączenia w ciągu sekundy. Zmiana hasła komendą i wygaśnięcie sesji zamykają je
-najpóźniej po 20 sekundach. Żeby zapomniana karta nie przedłużała sesji, przeglądarka wysyła wiadomości tylko wtedy, gdy osoba coś
-robi albo karta wraca po utracie połączenia, a nigdy w stałych odstępach. Dlatego nie odpowiada też na `puls`.
+najpóźniej po 20 sekundach.
 
 ## Elementy i zmiany
 
