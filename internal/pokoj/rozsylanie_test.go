@@ -198,18 +198,18 @@ func TestKursorIWidok(t *testing.T) {
 	for _, x := range []int64{1, 10240, 2} {
 		autor.wyslij(fmt.Sprintf(`{"typ":"kursor","x":%d,"y":0}`, x))
 	}
-	autor.wyslij(`{"typ":"widok","x":-7,"y":0,"szerokosc":300,"wysokosc":200,"temu":5000}`)
+	autor.wyslij(`{"typ":"widok","x":-7,"y":0,"szerokosc":300,"wysokosc":200,"temu":5000,"za":7}`)
 	for _, x := range []int64{10240, 2} {
 		if kursor := oglada.odbierz("kursor"); kursor.X != x {
 			t.Errorf("kursor na x=%d, a miał być na %d", kursor.X, x)
 		}
 	}
-	if widok := oglada.odbierz("widok"); widok.X != -7 || widok.Temu != 5000 {
+	if widok := oglada.odbierz("widok"); widok.X != -7 || widok.Temu != 5000 || widok.Za != 7 {
 		t.Errorf("widok %+v", widok)
 	}
 
 	osoby := polacz(t, p, przepustka).odbierz("osoby").Osoby
-	if len(osoby) != 3 || osoby[0].Widok == nil || osoby[0].Widok.X != -7 || osoby[0].Widok.Temu < 5000 || osoby[0].Nick != "ola" {
+	if len(osoby) != 3 || osoby[0].Widok == nil || osoby[0].Widok.X != -7 || osoby[0].Widok.Temu < 5000 || osoby[0].Widok.Za != 7 || osoby[0].Nick != "ola" {
 		t.Errorf("nowa karta dowiedziała się o osobach %+v", osoby)
 	}
 }
