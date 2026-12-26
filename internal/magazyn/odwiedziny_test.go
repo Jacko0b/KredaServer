@@ -75,7 +75,8 @@ func zawartoscTabel(t *testing.T, folder string) map[string][][]any {
 		"konta":      "SELECT id, nick, nick_maly, haslo FROM konta ORDER BY id",
 		"tablice":    "SELECT id, utworzono, nazwa, wersja FROM tablice ORDER BY id",
 		"czlonkowie": "SELECT tablica, konto, rola FROM czlonkowie ORDER BY tablica, konto",
-		"elementy":   "SELECT * FROM elementy ORDER BY tablica, id",
+		"elementy": `SELECT tablica, id, rodzaj, x0, y0, x1, y1, kolejnosc, wersja, wyglad, autor
+			FROM elementy ORDER BY tablica, id`,
 	} {
 		wiersze, err := zbierz(t.Context(), baza, func(w *sql.Rows) ([]any, error) {
 			kolumny, err := w.Columns()

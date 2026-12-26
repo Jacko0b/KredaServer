@@ -18,9 +18,9 @@ const coIleSprawdzac = 20 * time.Second
 
 // Obecnosc to jedna otwarta tablica jednej osoby.
 type Obecnosc struct {
-	przepustka  Przepustka
-	przerwij    context.CancelCauseFunc
-	odezwalaSie atomic.Int64 // chwila ostatniego działania od sprawdzenia, w milisekundach; 0, gdy go nie było
+	przepustka        Przepustka
+	przerwij          context.CancelCauseFunc
+	ostatnieDzialanie atomic.Int64 // milisekundy od 1970 roku; 0, gdy od sprawdzenia działania nie było
 
 	// Pierwsze działanie nie czeka na zegar, bo krótka wizyta skończyłaby się przed sprawdzeniem.
 	pierwszeDzialanie chan struct{}
@@ -30,7 +30,7 @@ type Obecnosc struct {
 // OdezwalaSie mówi, że osoba używa tablicy, więc jej sesja ma trwać, a tablica trafić na początek jej listy. Nie pyta
 // bazy i nie czeka, więc można wołać ją często.
 func (o *Obecnosc) OdezwalaSie() {
-	o.odezwalaSie.Store(time.Now().UnixMilli())
+	o.ostatnieDzialanie.Store(time.Now().UnixMilli())
 	o.zglosPierwsze.Do(func() { close(o.pierwszeDzialanie) })
 }
 
@@ -94,7 +94,7 @@ func (k *Konta) sprawdzPonownie(ctx context.Context, o *Obecnosc) error {
 	if _, err := k.WydajPrzepustke(ctx, osoba, o.przepustka.tablica); err != nil {
 		return err
 	}
-	dzialanie := o.odezwalaSie.Swap(0)
+	dzialanie := o.ostatnieDzialanie.Swap(0)
 	if dzialanie == 0 {
 		return nil
 	}
