@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -45,18 +44,22 @@ func main() {
 	// Dziennik serwera: jedna linia JSON na zdarzenie.
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	debug.SetMemoryLimit(celPamieci)
-	if err := uruchom(); err != nil {
+	u, err := ustawieniaSerwera()
+	if err == nil {
+		err = uruchom(u)
+	}
+	if err != nil {
 		slog.Error("serwer zakończył się błędem", "blad", err)
 		os.Exit(1)
 	}
 }
 
 func wykonajKomende() error {
-	folderDanych, err := wymagana("KREDA_DANE")
+	folder, err := folderDanych()
 	if err != nil {
 		return err
 	}
-	wynik, err := komenda(context.Background(), folderDanych, os.Args[1:], os.Stdin)
+	wynik, err := komenda(context.Background(), folder, os.Args[1:], os.Stdin)
 	if err != nil {
 		return err
 	}
@@ -64,45 +67,51 @@ func wykonajKomende() error {
 	return nil
 }
 
-func uruchom() error {
-	port, err := wymagana("PORT")
-	if err != nil {
-		return err
-	}
-	folderDanych, err := wymagana("KREDA_DANE")
-	if err != nil {
-		return err
-	}
-	folderStrony, err := wymagana("KREDA_STRONA")
-	if err != nil {
-		return err
-	}
-
+// uruchom prowadzi serwer od otwarcia bazy do zamknięcia po SIGTERM.
+func uruchom(u ustawienia) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 
-	dane, err := magazyn.Otworz(ctx, folderDanych)
+	dane, err := magazyn.Otworz(ctx, u.folderDanych)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if err := dane.Zamknij(); err != nil {
-			slog.Error("zamykanie bazy", "blad", err)
-		}
-	}()
+	// Odroczone, więc baza zamyka się ostatnia: rozmowy i żądania do końca mogą z niej korzystać.
+	defer zamknijBaze(dane)
 
 	pokoje := pokoj.Nowe(dane)
-	adresy := wlasneAdresy(os.Getenv("KREDA_ADRESY"), port)
-	obsluga, err := serwer.Nowy(konta.Nowe(dane), pokoje, os.DirFS(folderStrony), adresy)
+	srv, err := nowySerwerHTTP(u, dane, pokoje)
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{
-		Addr:              net.JoinHostPort("", port),
+	if err := przyjmujRuch(ctx, srv, u.port); err != nil {
+		return err
+	}
+	return zakonczRozmowyIZadania(srv, pokoje)
+}
+
+func zamknijBaze(dane *magazyn.Magazyn) {
+	if err := dane.Zamknij(); err != nil {
+		slog.Error("zamykanie bazy", "blad", err)
+	}
+}
+
+// nowySerwerHTTP składa serwisy w serwer, który jeszcze nie nasłuchuje.
+func nowySerwerHTTP(u ustawienia, dane *magazyn.Magazyn, pokoje *pokoj.Pokoje) (*http.Server, error) {
+	obsluga, err := serwer.Nowy(konta.Nowe(dane), pokoje, os.DirFS(u.folderStrony), u.adresy)
+	if err != nil {
+		return nil, err
+	}
+	return &http.Server{
+		Addr:              net.JoinHostPort("", u.port),
 		Handler:           obsluga,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       czasNaZadanie,
-	}
+	}, nil
+}
+
+// przyjmujRuch nasłuchuje do sygnału zakończenia z ctx. Błąd znaczy, że nasłuch padł sam.
+func przyjmujRuch(ctx context.Context, srv *http.Server, port string) error {
 	bladNasluchu := make(chan error, 1)
 	go func() { bladNasluchu <- srv.ListenAndServe() }()
 	slog.Info("serwer przyjmuje ruch", "port", port)
@@ -111,41 +120,24 @@ func uruchom() error {
 	case err := <-bladNasluchu:
 		return fmt.Errorf("nasłuch na porcie %s: %w", port, err)
 	case <-ctx.Done():
+		return nil
 	}
+}
 
+// zakonczRozmowyIZadania zamyka WebSockety i czeka na trwające żądania. Jedno i drugie idzie naraz, bo ma wspólny
+// termin: po kolei to pierwsze mogłoby zużyć cały czas drugiego. Funkcja wraca dopiero po końcu rozmów, także gdy
+// żądania trzeba było przerwać, więc wołający może potem bezpiecznie zamknąć bazę.
+func zakonczRozmowyIZadania(srv *http.Server, pokoje *pokoj.Pokoje) error {
 	slog.Info("serwer kończy pracę")
-	ctxZamkniecia, anuluj := context.WithTimeout(context.Background(), czasNaZamkniecie)
+	ctx, anuluj := context.WithTimeout(context.Background(), czasNaZamkniecie)
 	defer anuluj()
 	var rozmowy sync.WaitGroup
-	rozmowy.Go(func() { pokoje.Zamknij(ctxZamkniecia) }) // Shutdown nie zajmuje się WebSocketami
+	rozmowy.Go(func() { pokoje.Zamknij(ctx) }) // Shutdown nie zajmuje się WebSocketami
 	defer rozmowy.Wait()
-	err = srv.Shutdown(ctxZamkniecia)
+	err := srv.Shutdown(ctx)
 	if errors.Is(err, context.DeadlineExceeded) {
 		slog.Warn("przerywam niedokończone żądania")
 		return srv.Close()
 	}
 	return err
-}
-
-func wymagana(nazwa string) (string, error) {
-	wartosc := os.Getenv(nazwa)
-	if wartosc == "" {
-		return "", fmt.Errorf("brak zmiennej środowiska %s", nazwa)
-	}
-	return wartosc, nil
-}
-
-// wlasneAdresy czyta listę adresów strony po przecinku. Pusta znaczy, że strona jest tylko na tym komputerze.
-func wlasneAdresy(lista, port string) []string {
-	if lista == "" {
-		return []string{"http://localhost:" + port}
-	}
-	var adresy []string
-	for adres := range strings.SplitSeq(lista, ",") {
-		// Przeglądarka podaje swój adres bez ukośnika na końcu. Pusty wpis pasowałby do żądania bez adresu.
-		if adres = strings.TrimRight(strings.TrimSpace(adres), "/"); adres != "" {
-			adresy = append(adresy, adres)
-		}
-	}
-	return adresy
 }
