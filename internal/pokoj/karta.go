@@ -36,6 +36,7 @@ type karta struct {
 
 	// Pola niżej rusza tylko gorutyna pokoju.
 	nr               int64
+	kolor            int             // taki sam we wszystkich kartach osoby
 	oglada           map[string]bool // nazwy kawałków, o których zmianach karta ma wiedzieć
 	prosby           []prosba
 	widok            *protokol.Widok

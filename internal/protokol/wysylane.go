@@ -38,7 +38,9 @@ type WyslanyKawalek struct {
 // ObecnaKarta to jedna otwarta karta przeglądarki. Ta sama osoba może mieć ich kilka.
 type ObecnaKarta struct {
 	Karta int64  `json:"karta"`
+	Konto int64  `json:"konto"` // po nim przeglądarka łączy karty jednej osoby i usuwa ją z tablicy
 	Nick  string `json:"nick"`
+	Kolor int    `json:"kolor"` // numer koloru osoby na tej tablicy, od 0
 	Widok *Widok `json:"widok,omitempty"`
 }
 

@@ -15,8 +15,25 @@ import (
 func (p *pokoj) dodaj(k *karta) {
 	p.ostatniNr++
 	k.nr = p.ostatniNr
+	k.kolor = p.kolorDla(k.osoba)
 	p.karty = append(p.karty, k)
 	p.oglosOsoby()
+}
+
+// kolorDla daje osobie kolor jej pozostałych kart, a przy pierwszej najmniejszy numer, którego nie ma nikt obecny.
+func (p *pokoj) kolorDla(o *osoba) int {
+	zajete := map[int]bool{}
+	for _, k := range p.karty {
+		if k.osoba.konto == o.konto {
+			return k.kolor
+		}
+		zajete[k.kolor] = true
+	}
+	kolor := 0
+	for zajete[kolor] {
+		kolor++
+	}
+	return kolor
 }
 
 func (p *pokoj) usun(k *karta) {
@@ -27,7 +44,9 @@ func (p *pokoj) usun(k *karta) {
 func (p *pokoj) oglosOsoby() {
 	obecne := make([]protokol.ObecnaKarta, len(p.karty))
 	for i, k := range p.karty {
-		obecne[i] = protokol.ObecnaKarta{Karta: k.nr, Nick: k.osoba.nick, Widok: k.widok}
+		obecne[i] = protokol.ObecnaKarta{
+			Karta: k.nr, Konto: k.osoba.konto, Nick: k.osoba.nick, Kolor: k.kolor, Widok: k.widok,
+		}
 	}
 	for _, k := range p.karty {
 		k.wyslij(protokol.KodujOsoby(k.nr, obecne))
