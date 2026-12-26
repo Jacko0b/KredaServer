@@ -148,7 +148,8 @@ Gotowa kreska o tym `id` już nie przyjdzie.
 
 **`laser`**: kolejna część świecącego śladu. `x`, `y` i `przesuniecia` mają te same zakresy co w [kresce](#kreska). Kolor
 nie jest częścią wiadomości: odbiorca bierze kolor autora z `osoby`. Część zaczyna się w ostatnim wysłanym punkcie, więc
-odbiorca łączy ją z poprzednią tej karty tylko wtedy, gdy zaczyna się dokładnie tam, gdzie tamta się skończyła. Nie trafia do
+odbiorca łączy ją z poprzednią tej karty tylko wtedy, gdy zaczyna się dokładnie tam, gdzie tamta się skończyła. Naciśnięcie to
+osobna część z pustą listą `przesuniecia`: zawsze zaczyna nową linię, także w tym samym miejscu. Laser nie trafia do
 bazy, a jak długo świeci, [decyduje przeglądarka](https://github.com/Jacko0b/KredaEnvironment/blob/rozwoj/docs/przegladarka.md).
 
 ```json

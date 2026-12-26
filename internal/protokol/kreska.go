@@ -87,22 +87,22 @@ func (k kreska) obrys() (Obrys, error) {
 }
 
 // obrys przechodzi po wszystkich punktach i przy okazji je sprawdza.
-func (k linia) obrys() (Obrys, error) {
-	if k.X == nil || k.Y == nil {
+func (l linia) obrys() (Obrys, error) {
+	if l.X == nil || l.Y == nil {
 		return Obrys{}, errors.New("brakuje x albo y")
 	}
-	if k.Przesuniecia == nil {
+	if l.Przesuniecia == nil {
 		return Obrys{}, errors.New("brakuje listy przesunięć")
 	}
-	if len(k.Przesuniecia) > maksPrzesuniec {
-		return Obrys{}, fmt.Errorf("linia ma %d przesunięć, a może mieć najwyżej %d", len(k.Przesuniecia), maksPrzesuniec)
+	if len(l.Przesuniecia) > maksPrzesuniec {
+		return Obrys{}, fmt.Errorf("linia ma %d przesunięć, a może mieć najwyżej %d", len(l.Przesuniecia), maksPrzesuniec)
 	}
-	x, y := *k.X, *k.Y
+	x, y := *l.X, *l.Y
 	if err := sprawdzPunkt(x, y); err != nil {
 		return Obrys{}, err
 	}
 	o := Obrys{X0: x, Y0: y, X1: x, Y1: y}
-	for i, p := range k.Przesuniecia {
+	for i, p := range l.Przesuniecia {
 		if (len(p) != 2 && len(p) != 3) || slices.Contains(p, nil) {
 			return Obrys{}, fmt.Errorf("przesunięcie %d musi mieć postać [dx, dy] albo [dx, dy, nacisk]", i+1)
 		}
