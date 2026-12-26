@@ -86,7 +86,7 @@ func (k *Konta) UtworzTablice(ctx context.Context, osoba Osoba) (uuid.UUID, erro
 	return id, k.magazyn.DodajTablice(ctx, id, osoba.id)
 }
 
-// MojeTablice zwraca tablice tej osoby od najnowszej.
+// MojeTablice zwraca tablice tej osoby od ostatnio przez nią używanej.
 func (k *Konta) MojeTablice(ctx context.Context, osoba Osoba) ([]magazyn.Tablica, error) {
 	return k.magazyn.TabliceOsoby(ctx, osoba.id)
 }

@@ -24,6 +24,7 @@ type Tablica struct {
 	Nazwa     string
 	Rola      Rola // rola osoby, która pyta
 	Utworzono time.Time
+	Uzyto     time.Time // kiedy ta osoba ostatnio jej używała, czas zerowy, gdy jeszcze nie była
 }
 
 // CzlonekTablicy to osoba, która może wejść na tablicę.
@@ -96,18 +97,37 @@ func (m *Magazyn) ZmienNazwe(ctx context.Context, tablica uuid.UUID, nazwa strin
 	return zmieniono(wynik, err, ErrBrak)
 }
 
-// TabliceOsoby zwraca tablice, których ta osoba jest członkiem, od najnowszej.
+// ZapiszOdwiedziny odnotowuje, że osoba używała tablicy w podanej chwili. Wcześniejsza chwila niż zapisana nic nie
+// zmienia, a osoba, która nie jest członkiem, nie dostaje wpisu.
+func (m *Magazyn) ZapiszOdwiedziny(ctx context.Context, tablica uuid.UUID, konto int64, kiedy time.Time) error {
+	// Bez REPLACE, bo skasowałby pozostałe kolumny wiersza.
+	_, err := m.zapis.ExecContext(ctx, `
+		INSERT INTO odwiedziny (tablica, konto, uzyto)
+		SELECT tablica, konto, ? FROM czlonkowie WHERE tablica = ? AND konto = ?
+		ON CONFLICT (tablica, konto) DO UPDATE SET uzyto = max(uzyto, excluded.uzyto)`,
+		kiedy.UnixMilli(), tablica, konto)
+	return err
+}
+
+// TabliceOsoby zwraca tablice, których ta osoba jest członkiem, od ostatnio przez nią używanej. Ta, na której jeszcze
+// nie była, liczy się od swojego utworzenia.
 func (m *Magazyn) TabliceOsoby(ctx context.Context, konto int64) ([]Tablica, error) {
 	return zbierz(ctx, m.odczyt, odczytajTablice, `
-		SELECT tablice.id, nazwa, rola, utworzono
-		FROM czlonkowie JOIN tablice ON tablice.id = czlonkowie.tablica
-		WHERE konto = ?
-		ORDER BY utworzono DESC, tablice.rowid DESC`, konto)
+		SELECT tablice.id, nazwa, rola, utworzono, uzyto
+		FROM czlonkowie
+		JOIN tablice ON tablice.id = czlonkowie.tablica
+		LEFT JOIN odwiedziny ON odwiedziny.tablica = czlonkowie.tablica AND odwiedziny.konto = czlonkowie.konto
+		WHERE czlonkowie.konto = ?
+		ORDER BY coalesce(uzyto, utworzono * 1000) DESC, tablice.rowid DESC`, konto)
 }
 
 func odczytajTablice(wiersz *sql.Rows) (t Tablica, err error) {
 	var utworzono int64
-	err = wiersz.Scan(&t.ID, &t.Nazwa, &t.Rola, &utworzono)
+	var uzyto sql.NullInt64
+	err = wiersz.Scan(&t.ID, &t.Nazwa, &t.Rola, &utworzono, &uzyto)
 	t.Utworzono = time.Unix(utworzono, 0).UTC()
+	if uzyto.Valid {
+		t.Uzyto = time.UnixMilli(uzyto.Int64).UTC()
+	}
 	return t, err
 }

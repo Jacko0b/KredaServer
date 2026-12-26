@@ -107,3 +107,40 @@ func TestBladBazyKonczyKontekstZInnaPrzyczyna(t *testing.T) {
 		}
 	})
 }
+
+func TestPierwszeDzialanieZapisujeWizyteOdRazu(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		k := noweKonta(t)
+		wlasciciel, _ := tablicaZCzlonkiem(t, k)
+		_, obecnosc := dopokiMaPrawo(t, k, wlasciciel)
+		uzyto := func() time.Time {
+			t.Helper()
+			synctest.Wait()
+			tablice, err := k.MojeTablice(t.Context(), wlasciciel.osoba)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return tablice[0].Uzyto
+		}
+		if !uzyto().IsZero() {
+			t.Fatal("samo otwarcie tablicy zapisało wizytę")
+		}
+
+		pierwsze := time.Now()
+		obecnosc.OdezwalaSie()
+		if got := uzyto(); !got.Equal(pierwsze) {
+			t.Errorf("po pierwszym działaniu użyto %v, a działanie było %v", got, pierwsze)
+		}
+
+		time.Sleep(time.Second)
+		nastepne := time.Now()
+		obecnosc.OdezwalaSie()
+		if got := uzyto(); !got.Equal(pierwsze) {
+			t.Errorf("następne działanie zapisało się od razu: %v", got)
+		}
+		time.Sleep(coIleSprawdzac)
+		if got := uzyto(); !got.Equal(nastepne) {
+			t.Errorf("po sprawdzeniu użyto %v, a ma być chwila działania %v", got, nastepne)
+		}
+	})
+}
