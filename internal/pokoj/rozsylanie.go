@@ -6,6 +6,7 @@ package pokoj
 import (
 	"fmt"
 	"slices"
+	"time"
 	"uuid"
 
 	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
@@ -43,10 +44,11 @@ func (p *pokoj) usun(k *karta) {
 }
 
 func (p *pokoj) oglosOsoby() {
+	teraz := time.Now()
 	obecne := make([]protokol.ObecnaKarta, len(p.karty))
 	for i, k := range p.karty {
 		obecne[i] = protokol.ObecnaKarta{
-			Karta: k.nr, Konto: k.osoba.konto, Nick: k.osoba.nick, Kolor: k.kolor, Widok: k.widok,
+			Karta: k.nr, Konto: k.osoba.konto, Nick: k.osoba.nick, Kolor: k.kolor, Widok: k.widokPo(teraz),
 		}
 	}
 	for _, k := range p.karty {
@@ -170,6 +172,7 @@ func (p *pokoj) przekazKursor(autor *karta, w protokol.Kursor) {
 // przekazWidok mówi o widoku wszystkim, bo do czyjegoś widoku można przejść z każdego miejsca tablicy.
 func (p *pokoj) przekazWidok(autor *karta, w protokol.Widok) {
 	autor.widok = &w
+	autor.widokOdebrano = time.Now()
 	dane, err := protokol.KodujWidok(autor.nr, w)
 	p.przekazNaZywo(autor, dane, err, func(*karta) bool { return true })
 }

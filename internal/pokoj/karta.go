@@ -39,7 +39,8 @@ type karta struct {
 	kolor            int             // taki sam we wszystkich kartach osoby
 	oglada           map[string]bool // nazwy kawałków, o których zmianach karta ma wiedzieć
 	prosby           []prosba
-	widok            *protokol.Widok
+	widok            *protokol.Widok // taki, jak przyszedł, a dzisiejszy daje widokPo
+	widokOdebrano    time.Time
 	kawalkiPodKursor []string
 }
 
@@ -118,6 +119,16 @@ func (k *karta) obsluz(dane []byte) {
 	case protokol.Widok:
 		k.pokoj.zlec(func() { k.pokoj.przekazWidok(k, w) })
 	}
+}
+
+// widokPo podaje widok karty z temu powiększonym o czas od jego odebrania. Bez podanego widoku zwraca nil.
+func (k *karta) widokPo(teraz time.Time) *protokol.Widok {
+	if k.widok == nil {
+		return nil
+	}
+	widok := *k.widok
+	widok.Temu += teraz.Sub(k.widokOdebrano).Milliseconds()
+	return &widok
 }
 
 func (k *karta) odrzuc(lista uuid.UUID, powod error) {
