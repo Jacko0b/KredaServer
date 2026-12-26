@@ -1,4 +1,4 @@
-// Testy pokoju: wspólne pomocniki, czyli pokoje na czystej bazie, udawana przeglądarka i wiadomości, które wysyła.
+// Wspólne pomocniki testów pokoju: pokoje na czystej bazie, kolejka karty, udawana przeglądarka i wiadomości, które wysyła.
 
 package pokoj
 
@@ -57,6 +57,18 @@ func sprawdz(t *testing.T, err error) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// nowaKolejkaTestowa zwraca też kontekst karty, który kończy się razem z jej rozłączeniem.
+func nowaKolejkaTestowa(t *testing.T, p *poczekalnia, o *osoba) (*kolejka, context.Context) {
+	t.Helper()
+	ctx, przerwij := context.WithCancelCause(t.Context())
+	t.Cleanup(func() { przerwij(nil) })
+	return p.nowaKolejka(o, przerwij), ctx
+}
+
+func bajty(ile int) wiadomosc {
+	return wiadomosc{dane: make([]byte, ile)}
 }
 
 // przegladarka to druga strona połączenia.
@@ -166,10 +178,7 @@ func listaKresek(lista uuid.UUID, ile int, x int64, przesuniecia string) string 
 	return fmt.Sprintf(`{"typ":"zmiana","id":%q,"zmiany":[%s]}`, lista, strings.Join(zmiany, ","))
 }
 
-const (
-	patrzTu    = `{"typ":"kawalki","kawalki":[{"x":0,"y":0,"wersja":0}]}`
-	patrzDalej = `{"typ":"kawalki","kawalki":[{"x":1,"y":0,"wersja":0}]}`
-)
+const patrzTu = `{"typ":"kawalki","kawalki":[{"x":0,"y":0,"wersja":0}]}`
 
 // narysujDuzyKawalek dodaje do kawałka (0, 0) kreski po około 54 KB.
 func narysujDuzyKawalek(b przegladarka, kresek int) {

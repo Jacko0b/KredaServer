@@ -8,18 +8,6 @@ import (
 	"testing"
 )
 
-// nowaKolejkaTestowa zwraca też kontekst karty, który kończy się razem z jej rozłączeniem.
-func nowaKolejkaTestowa(t *testing.T, p *poczekalnia, o *osoba) (*kolejka, context.Context) {
-	t.Helper()
-	ctx, przerwij := context.WithCancelCause(t.Context())
-	t.Cleanup(func() { przerwij(nil) })
-	return p.nowaKolejka(o, przerwij), ctx
-}
-
-func bajty(ile int) wiadomosc {
-	return wiadomosc{dane: make([]byte, ile)}
-}
-
 func TestNajpierwPrzepadaRuchNaZywo(t *testing.T) {
 	q, ctx := nowaKolejkaTestowa(t, nowaPoczekalnia(), &osoba{})
 	q.dodajNaZywo([]byte("mieści się"))

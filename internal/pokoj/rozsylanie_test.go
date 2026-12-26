@@ -181,6 +181,8 @@ func TestDuzePrzywrocenieDocieraPoPowrocieKarty(t *testing.T) {
 	}
 }
 
+const patrzDalej = `{"typ":"kawalki","kawalki":[{"x":1,"y":0,"wersja":0}]}`
+
 func TestKursorIWidok(t *testing.T) {
 	t.Parallel()
 	p, przepustka := nowePokoje(t)
