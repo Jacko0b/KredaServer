@@ -63,7 +63,7 @@ func nowaKarta(ctx context.Context, przerwij context.CancelCauseFunc, polaczenie
 }
 
 // rozmawiaj wraca, gdy połączenie jest zamknięte i nic już dla tej karty nie pracuje.
-func (k *karta) rozmawiaj(odezwalaSie func()) {
+func (k *karta) rozmawiaj(sluchacz Sluchacz) {
 	defer k.kolejka.zamknij()
 	k.pokoj.zlec(func() { k.pokoj.dodaj(k) })
 	defer k.pokoj.zlec(func() { k.pokoj.usun(k) })
@@ -78,12 +78,12 @@ func (k *karta) rozmawiaj(odezwalaSie func()) {
 		<-k.ctx.Done()
 		zegnaj(k.ctx, k.polaczenie)
 	})
-	k.czytaj(odezwalaSie)
+	k.czytaj(sluchacz)
 }
 
 // czytaj po końcu rozmowy nadal odbiera, ale już pomija wiadomości: przeglądarka musi odpowiedzieć na pożegnanie.
 // Kończy się dopiero z połączeniem.
-func (k *karta) czytaj(odezwalaSie func()) {
+func (k *karta) czytaj(sluchacz Sluchacz) {
 	for {
 		_, dane, err := k.polaczenie.Read(context.WithoutCancel(k.ctx))
 		if err != nil {
@@ -97,11 +97,11 @@ func (k *karta) czytaj(odezwalaSie func()) {
 			k.przerwij(errZaCzesto)
 			continue
 		}
-		k.obsluz(dane, odezwalaSie)
+		k.obsluz(dane, sluchacz)
 	}
 }
 
-func (k *karta) obsluz(dane []byte, odezwalaSie func()) {
+func (k *karta) obsluz(dane []byte, sluchacz Sluchacz) {
 	wiadomosc, err := protokol.Czytaj(dane)
 	if err != nil {
 		lista, _ := wiadomosc.(protokol.ListaZmian) // inne wiadomości nie mają identyfikatora
@@ -109,7 +109,7 @@ func (k *karta) obsluz(dane []byte, odezwalaSie func()) {
 		return
 	}
 	if jestDzialaniem(wiadomosc) {
-		odezwalaSie()
+		sluchacz.OdezwalaSie()
 	}
 	switch w := wiadomosc.(type) {
 	case protokol.ListaZmian:
@@ -123,6 +123,10 @@ func (k *karta) obsluz(dane []byte, odezwalaSie func()) {
 	case protokol.Kursor:
 		k.pokoj.zlec(func() { k.pokoj.przekazKursor(k, w) })
 	case protokol.Widok:
+		if w.Przyblizenie != 0 {
+			x, y := w.Srodek()
+			sluchacz.Patrzy(x, y, w.Przyblizenie, time.Now().Add(-time.Duration(w.Temu)*time.Millisecond))
+		}
 		k.pokoj.zlec(func() { k.pokoj.przekazWidok(k, w) })
 	}
 }

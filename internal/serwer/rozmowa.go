@@ -21,5 +21,9 @@ func (a api) rozmowa(w http.ResponseWriter, r *http.Request, przepustka konta.Pr
 	if err != nil {
 		return // odpowiedź jest już wysłana
 	}
-	a.pokoje.Rozmawiaj(ctx, przepustka, polaczenie, obecnosc.OdezwalaSie)
+	a.pokoje.Rozmawiaj(ctx, przepustka, polaczenie, pokoj.Sluchacz{
+		OdezwalaSie: obecnosc.OdezwalaSie,
+		Patrzy:      obecnosc.Patrzy,
+		Konczy:      obecnosc.Wyszla,
+	})
 }

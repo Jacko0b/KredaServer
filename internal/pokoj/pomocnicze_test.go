@@ -80,6 +80,11 @@ type przegladarka struct {
 	koniec      <-chan struct{}         // zamknięty, gdy Rozmawiaj wróci
 }
 
+// sluchaczUzyc to Sluchacz dla testów, które obchodzi tylko to, czy osoba się odezwała.
+func sluchaczUzyc(odezwalaSie func()) Sluchacz {
+	return Sluchacz{OdezwalaSie: odezwalaSie, Patrzy: func(int64, int64, float64, time.Time) {}, Konczy: func() {}}
+}
+
 func polacz(t *testing.T, p *Pokoje, przepustka konta.Przepustka) przegladarka {
 	t.Helper()
 	prawo, zabierz := context.WithCancelCause(t.Context())
@@ -92,7 +97,7 @@ func polacz(t *testing.T, p *Pokoje, przepustka konta.Przepustka) przegladarka {
 			t.Error(err)
 			return
 		}
-		p.Rozmawiaj(prawo, przepustka, polaczenie, func() { odezwalaSie.Add(1) })
+		p.Rozmawiaj(prawo, przepustka, polaczenie, sluchaczUzyc(func() { odezwalaSie.Add(1) }))
 	}))
 	polaczenie, _, err := websocket.Dial(t.Context(), serwer.URL, nil) //nolint:bodyclose // biblioteka zamyka treść sama
 	sprawdz(t, err)

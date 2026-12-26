@@ -16,6 +16,10 @@ const (
 	maksKawalkow = 200                      // tyle kawałków trzyma najwyżej przeglądarka
 	maksBok      = 1_000_000                // szerokość i wysokość widoku w dziesiątych częściach jednostki
 	maksTemu     = 30 * 24 * 60 * 60 * 1000 // 30 dni w milisekundach
+
+	// Przeglądarka przybliża od 50% do 400%.
+	minPrzyblizenie  = 0.5
+	maksPrzyblizenie = 4
 )
 
 // Kawalki to wszystko, co karta przeglądarki teraz widzi.
@@ -48,6 +52,7 @@ type Kursor struct {
 
 // Widok to fragment tablicy widoczny na czyimś ekranie. Temu mówi, ile milisekund wcześniej osoba ostatnio coś zrobiła
 // w tej karcie: po tym inni wybierają jedną z jej kart. Za to numer konta osoby, za której widokiem ta karta podąża.
+// Przyblizenie (1 to 100%) przydaje się tylko do powrotu na tablicę, więc widok bez niego nie jest zapamiętywany.
 type Widok struct {
 	X         int64 `json:"x"`
 	Y         int64 `json:"y"`
@@ -55,6 +60,13 @@ type Widok struct {
 	Wysokosc  int64 `json:"wysokosc"`
 	Temu      int64 `json:"temu"`
 	Za        int64 `json:"za,omitzero"` // 0 znaczy, że za nikim
+
+	Przyblizenie float64 `json:"przyblizenie,omitzero"`
+}
+
+// Srodek zwraca punkt tablicy na środku ekranu.
+func (w Widok) Srodek() (x, y int64) {
+	return w.X + w.Szerokosc/2, w.Y + w.Wysokosc/2
 }
 
 // Czytaj zamienia JSON od przeglądarki na sprawdzoną wiadomość: Kawalki, Punkty, Porzuc, Kursor, Widok
@@ -154,6 +166,9 @@ func (w Widok) sprawdz() error {
 	}
 	if err := wZakresie("temu", w.Temu, 0, maksTemu); err != nil {
 		return err
+	}
+	if w.Przyblizenie != 0 && (w.Przyblizenie < minPrzyblizenie || w.Przyblizenie > maksPrzyblizenie) {
+		return fmt.Errorf("przybliżenie musi być od %v do %v", minPrzyblizenie, maksPrzyblizenie)
 	}
 	return wZakresie("za", w.Za, 0, math.MaxInt64)
 }
