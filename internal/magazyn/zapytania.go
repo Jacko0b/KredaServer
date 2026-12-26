@@ -1,4 +1,4 @@
-// Wspólne kroki zapytań: transakcja, czytanie wierszy i zamiana wyniku bez wierszy w błąd.
+// Wspólne kroki zapytań: transakcja, czytanie wierszy, liczenie zmienionych i zamiana wyniku bez wierszy w błąd.
 
 package magazyn
 
@@ -56,12 +56,18 @@ func wTransakcji(ctx context.Context, baza *sql.DB, zapisz func(*sql.Tx) error) 
 	return tx.Commit()
 }
 
-// zmieniono zamienia zapis, który nie ruszył żadnego wiersza, w podany błąd.
-func zmieniono(wynik sql.Result, err, gdyNic error) error {
+// ileZmienionych przyjmuje wprost to, co zwraca ExecContext, i mówi, ile wierszy zmieniło polecenie.
+func ileZmienionych(wynik sql.Result, err error) (int, error) {
 	if err != nil {
-		return err
+		return 0, err
 	}
 	ile, err := wynik.RowsAffected()
+	return int(ile), err
+}
+
+// zmieniono zamienia zapis, który nie ruszył żadnego wiersza, w podany błąd.
+func zmieniono(wynik sql.Result, err, gdyNic error) error {
+	ile, err := ileZmienionych(wynik, err)
 	if err == nil && ile == 0 {
 		return gdyNic
 	}

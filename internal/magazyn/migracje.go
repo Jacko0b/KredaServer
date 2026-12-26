@@ -33,11 +33,7 @@ func migruj(ctx context.Context, baza *sql.DB) error {
 }
 
 func wykonajRaz(ctx context.Context, tx *sql.Tx, plik string) error {
-	wynik, err := tx.ExecContext(ctx, "INSERT INTO migracje (plik) VALUES (?) ON CONFLICT DO NOTHING", plik)
-	if err != nil {
-		return err
-	}
-	nowe, err := wynik.RowsAffected()
+	nowe, err := ileZmienionych(tx.ExecContext(ctx, "INSERT INTO migracje (plik) VALUES (?) ON CONFLICT DO NOTHING", plik))
 	if err != nil || nowe == 0 {
 		return err
 	}
