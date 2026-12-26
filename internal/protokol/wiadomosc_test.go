@@ -13,11 +13,12 @@ import (
 
 func TestPoprawneWiadomosci(t *testing.T) {
 	for dane, chce := range map[string]any{
-		`{"typ":"kursor","x":-5,"y":7}`:                              protokol.Kursor{X: -5, Y: 7},
-		`{"typ":"widok","x":1,"y":2,"szerokosc":300,"wysokosc":200}`: protokol.Widok{X: 1, Y: 2, Szerokosc: 300, Wysokosc: 200},
-		`{"typ":"kawalki","kawalki":[{"x":-1,"y":2,"wersja":3}]}`:    protokol.Kawalki{Kawalki: []protokol.Kawalek{{X: -1, Y: 2, Wersja: 3}}},
-		`{"typ":"kawalki","kawalki":[]}`:                             protokol.Kawalki{Kawalki: []protokol.Kawalek{}},
-		`{"typ":"porzuc","id":` + id + `}`:                           protokol.Porzuc{ID: uuid.MustParse(strings.Trim(id, `"`))},
+		`{"typ":"kursor","x":-5,"y":7}`:                                                protokol.Kursor{X: -5, Y: 7},
+		`{"typ":"widok","x":1,"y":2,"szerokosc":300,"wysokosc":200}`:                   protokol.Widok{X: 1, Y: 2, Szerokosc: 300, Wysokosc: 200},
+		`{"typ":"widok","x":1,"y":2,"szerokosc":300,"wysokosc":200,"temu":2592000000}`: protokol.Widok{X: 1, Y: 2, Szerokosc: 300, Wysokosc: 200, Temu: 2_592_000_000},
+		`{"typ":"kawalki","kawalki":[{"x":-1,"y":2,"wersja":3}]}`:                      protokol.Kawalki{Kawalki: []protokol.Kawalek{{X: -1, Y: 2, Wersja: 3}}},
+		`{"typ":"kawalki","kawalki":[]}`:                                               protokol.Kawalki{Kawalki: []protokol.Kawalek{}},
+		`{"typ":"porzuc","id":` + id + `}`:                                             protokol.Porzuc{ID: uuid.MustParse(strings.Trim(id, `"`))},
 	} {
 		if jest, err := protokol.Czytaj([]byte(dane)); err != nil || fmt.Sprint(jest) != fmt.Sprint(chce) {
 			t.Errorf("%s: %+v i błąd %v, a miało być %+v", dane, jest, err, chce)
@@ -49,6 +50,8 @@ func TestOdrzuconeWiadomosci(t *testing.T) {
 		"kursor nie z liczb":  `{"typ":"kursor","x":"1","y":0}`,
 		"widok bez rozmiaru":  `{"typ":"widok","x":1,"y":2}`,
 		"za wielki widok":     `{"typ":"widok","x":1,"y":2,"szerokosc":300,"wysokosc":2000000}`,
+		"widok z przyszłości": `{"typ":"widok","x":1,"y":2,"szerokosc":300,"wysokosc":200,"temu":-1}`,
+		"zbyt dawny widok":    `{"typ":"widok","x":1,"y":2,"szerokosc":300,"wysokosc":200,"temu":2592000001}`,
 		"ujemna wersja":       `{"typ":"kawalki","kawalki":[{"x":0,"y":0,"wersja":-1}]}`,
 		"kawałek za daleko":   `{"typ":"kawalki","kawalki":[{"x":0,"y":-1000000000000,"wersja":0}]}`,
 		"za dużo kawałków":    kawalki(201),

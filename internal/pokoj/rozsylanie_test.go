@@ -11,6 +11,8 @@ import (
 	"uuid"
 
 	"github.com/coder/websocket"
+
+	"github.com/KredaWhiteboard/KredaServer/internal/protokol"
 )
 
 func TestKartaDostajeWersjeWKolejnosci(t *testing.T) {
@@ -196,18 +198,33 @@ func TestKursorIWidok(t *testing.T) {
 	for _, x := range []int64{1, 10240, 2} {
 		autor.wyslij(fmt.Sprintf(`{"typ":"kursor","x":%d,"y":0}`, x))
 	}
-	autor.wyslij(`{"typ":"widok","x":-7,"y":0,"szerokosc":300,"wysokosc":200}`)
+	autor.wyslij(`{"typ":"widok","x":-7,"y":0,"szerokosc":300,"wysokosc":200,"temu":5000}`)
 	for _, x := range []int64{10240, 2} {
 		if kursor := oglada.odbierz("kursor"); kursor.X != x {
 			t.Errorf("kursor na x=%d, a miał być na %d", kursor.X, x)
 		}
 	}
-	if widok := oglada.odbierz("widok"); widok.X != -7 {
+	if widok := oglada.odbierz("widok"); widok.X != -7 || widok.Temu != 5000 {
 		t.Errorf("widok %+v", widok)
 	}
 
 	osoby := polacz(t, p, przepustka).odbierz("osoby").Osoby
-	if len(osoby) != 3 || osoby[0].Widok == nil || osoby[0].Widok.X != -7 || osoby[0].Nick != "ola" {
+	if len(osoby) != 3 || osoby[0].Widok == nil || osoby[0].Widok.X != -7 || osoby[0].Widok.Temu < 5000 || osoby[0].Nick != "ola" {
 		t.Errorf("nowa karta dowiedziała się o osobach %+v", osoby)
+	}
+}
+
+func TestTemuWidokuNarasta(t *testing.T) {
+	t.Parallel()
+	odebrano := time.Now()
+	k := &karta{widok: &protokol.Widok{X: 1, Szerokosc: 300, Wysokosc: 200, Temu: 5000}, widokOdebrano: odebrano}
+	// Dwa razy, bo podanie widoku nie może zmieniać zapamiętanego.
+	for range 2 {
+		if widok := k.widokPo(odebrano.Add(2 * time.Second)); widok.X != 1 || widok.Temu != 7000 {
+			t.Errorf("po 2 sekundach widok %+v, a temu miało być 7000", widok)
+		}
+	}
+	if widok := (&karta{}).widokPo(odebrano); widok != nil {
+		t.Errorf("karta bez widoku podała %+v", widok)
 	}
 }

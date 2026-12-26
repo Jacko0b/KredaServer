@@ -12,8 +12,9 @@ const (
 	// MaksRozmiar to najwięcej bajtów w jednej wiadomości od przeglądarki.
 	MaksRozmiar = 64 << 10
 
-	maksKawalkow = 200       // tyle kawałków trzyma najwyżej przeglądarka
-	maksBok      = 1_000_000 // szerokość i wysokość widoku w dziesiątych częściach jednostki
+	maksKawalkow = 200                      // tyle kawałków trzyma najwyżej przeglądarka
+	maksBok      = 1_000_000                // szerokość i wysokość widoku w dziesiątych częściach jednostki
+	maksTemu     = 30 * 24 * 60 * 60 * 1000 // 30 dni w milisekundach
 )
 
 // Kawalki to wszystko, co karta przeglądarki teraz widzi.
@@ -44,12 +45,14 @@ type Kursor struct {
 	Y int64 `json:"y"`
 }
 
-// Widok to fragment tablicy widoczny na czyimś ekranie.
+// Widok to fragment tablicy widoczny na czyimś ekranie. Temu mówi, ile milisekund wcześniej osoba ostatnio coś zrobiła
+// w tej karcie: po tym inni wybierają jedną z jej kart.
 type Widok struct {
 	X         int64 `json:"x"`
 	Y         int64 `json:"y"`
 	Szerokosc int64 `json:"szerokosc"`
 	Wysokosc  int64 `json:"wysokosc"`
+	Temu      int64 `json:"temu"`
 }
 
 // Czytaj zamienia JSON od przeglądarki na sprawdzoną wiadomość: Kawalki, Punkty, Porzuc, Kursor, Widok
@@ -144,5 +147,8 @@ func (w Widok) sprawdz() error {
 	if err := wZakresie("szerokość", w.Szerokosc, 1, maksBok); err != nil {
 		return err
 	}
-	return wZakresie("wysokość", w.Wysokosc, 1, maksBok)
+	if err := wZakresie("wysokość", w.Wysokosc, 1, maksBok); err != nil {
+		return err
+	}
+	return wZakresie("temu", w.Temu, 0, maksTemu)
 }
