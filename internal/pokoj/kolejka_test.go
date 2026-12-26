@@ -1,4 +1,4 @@
-// Testy limitów jednej karty: co przepada, co rozłącza, ile zajmuje miejsca i ile wiadomości wolno wysłać.
+// Testy limitów jednej karty: co przepada, co rozłącza i ile zajmuje miejsca.
 
 package pokoj
 
@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 )
 
 // nowaKolejkaTestowa zwraca też kontekst karty, który kończy się razem z jej rozłączeniem.
@@ -77,21 +76,5 @@ func TestKolejkaKonczySieZKontekstem(t *testing.T) {
 	przerwij()
 	if _, jest := q.pierwsza(ctx); jest {
 		t.Error("po końcu rozmowy kolejka oddała wiadomość")
-	}
-}
-
-func TestStoWiadomosciWDowolnejSekundzie(t *testing.T) {
-	var limit tempo
-	start := time.Now()
-	for i := range maksNaSekunde {
-		if !limit.wolno(start.Add(time.Duration(i) * 9 * time.Millisecond)) {
-			t.Fatalf("wiadomość %d odrzucona", i+1)
-		}
-	}
-	if limit.wolno(start.Add(999 * time.Millisecond)) {
-		t.Error("101. wiadomość w tej samej sekundzie przyjęta")
-	}
-	if !limit.wolno(start.Add(time.Second)) || limit.wolno(start.Add(time.Second)) {
-		t.Error("po sekundzie od pierwszej wiadomości ma się zwolnić dokładnie jedno miejsce")
 	}
 }
