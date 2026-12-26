@@ -13,9 +13,6 @@ import (
 )
 
 const (
-	// czasSladow to czas, przez który pamiętamy ślady odejść i usunięte elementy.
-	czasSladow = 7 * 24 * time.Hour
-
 	// maksWpisow ogranicza pracę zapisującego, bo na jego transakcję czekają wszystkie tablice. O koszcie listy decyduje
 	// liczba wpisów w kawałkach, a nie liczba zmian: jeden element może ich mieć 64, a przesunięty dwa razy tyle.
 	// Tyle samo starych śladów kasuje najwyżej jedna transakcja. Mniejsza porcja nie nadążałaby za śladami po listach.
@@ -26,34 +23,11 @@ const (
 	maksPrzywroconych = 1 << 20
 )
 
-// Bez INDEXED BY SQLite wybiera klucz główny i przegląda wszystkie wpisy tablicy albo całej bazy.
-const (
-	zostawSlady = `
+// Bez INDEXED BY SQLite wybiera klucz główny i przegląda wszystkie wpisy tablicy.
+const zostawSlady = `
 		UPDATE kawalki INDEXED BY kawalki_elementu SET wersja = ?, odszedl = ?
 		WHERE tablica = ? AND element = ? AND odszedl IS NULL
 		RETURNING kawalek`
-	// Pełna kolejność sprawia, że oba polecenia niżej wybierają te same ślady, także przy równym czasie odejścia.
-	porcjaStarychSladow = `
-		SELECT tablica, kawalek, element, wersja FROM kawalki INDEXED BY kawalki_slady
-		WHERE odszedl < ? ORDER BY odszedl, tablica, kawalek, element LIMIT ?`
-	przesunPoczatekSladow = `
-		UPDATE tablice SET slady_od = max(slady_od, stare.wersja)
-		FROM (SELECT tablica, max(wersja) AS wersja FROM (` + porcjaStarychSladow + `) GROUP BY tablica) AS stare
-		WHERE tablice.id = stare.tablica`
-	skasujSlady = `
-		DELETE FROM kawalki WHERE (tablica, kawalek, element) IN (
-			SELECT tablica, kawalek, element FROM (` + porcjaStarychSladow + `))`
-
-	porcjaUsunietych = `
-		SELECT tablica, element FROM usuniete INDEXED BY usuniete_kiedy
-		WHERE kiedy < ? ORDER BY kiedy, tablica, element LIMIT ?`
-	// CROSS JOIN ustala kolejność. Bez niego SQLite przegląda całą tabelę elementów.
-	skasujElementy = `
-		DELETE FROM elementy WHERE rowid IN (
-			SELECT e.rowid FROM (` + porcjaUsunietych + `) AS dawne
-			CROSS JOIN elementy AS e ON e.tablica = dawne.tablica AND e.id = dawne.element)`
-	skasujUsuniete = "DELETE FROM usuniete WHERE (tablica, element) IN (" + porcjaUsunietych + ")"
-)
 
 // Powody odrzucenia listy. Element z innej tablicy jest traktowany tak, jakby go nie było.
 var (
@@ -253,11 +227,7 @@ func (z *zapisListy) pomin() {
 
 // zmieniaWiersz wykonuje polecenie dotyczące jednego wiersza i mówi, czy go znalazło.
 func (z *zapisListy) zmieniaWiersz(ctx context.Context, polecenie string, argumenty ...any) (bool, error) {
-	wynik, err := z.tx.ExecContext(ctx, polecenie, argumenty...)
-	if err != nil {
-		return false, err
-	}
-	ile, err := wynik.RowsAffected()
+	ile, err := ileZmienionych(z.tx.ExecContext(ctx, polecenie, argumenty...))
 	return ile > 0, err
 }
 
@@ -290,44 +260,10 @@ func (z *zapisListy) wstawDoKawalkow(ctx context.Context, e Element) error {
 		return err
 	}
 	// Bez WHERE SQLite wziąłby ON CONFLICT za warunek złączenia.
-	wynik, err := z.tx.ExecContext(ctx, `
+	ile, err := ileZmienionych(z.tx.ExecContext(ctx, `
 		INSERT INTO kawalki (tablica, kawalek, element, wersja) SELECT ?, value, ?, ? FROM json_each(?) WHERE true
 		ON CONFLICT DO UPDATE SET wersja = excluded.wersja, odszedl = NULL`,
-		z.tablica, e.ID, z.wersja, string(kawalki))
-	if err != nil {
-		return err
-	}
-	ile, err := wynik.RowsAffected()
-	z.wpisy += int(ile)
+		z.tablica, e.ID, z.wersja, string(kawalki)))
+	z.wpisy += ile
 	return err
-}
-
-// usunStareSlady kasuje najwyżej maksWpisow najstarszych śladów starszych niż czasSladow i zapamiętuje, od której wersji
-// różnice są nadal pełne. Zwraca liczbę skasowanych, a resztę zostawia następnym transakcjom.
-func usunStareSlady(ctx context.Context, tx *sql.Tx, teraz time.Time) (int, error) {
-	granica := teraz.Add(-czasSladow).Unix()
-	if _, err := tx.ExecContext(ctx, przesunPoczatekSladow, granica, maksWpisow); err != nil {
-		return 0, err
-	}
-	wynik, err := tx.ExecContext(ctx, skasujSlady, granica, maksWpisow)
-	if err != nil {
-		return 0, err
-	}
-	ile, err := wynik.RowsAffected()
-	return int(ile), err
-}
-
-// skasujDawnoUsuniete kasuje na stałe najwyżej maksWpisow najdawniej usuniętych elementów, których nie da się już
-// przywrócić. Zwraca ich liczbę, a resztę zostawia następnym transakcjom.
-func skasujDawnoUsuniete(ctx context.Context, tx *sql.Tx, teraz time.Time) (int, error) {
-	granica := teraz.Add(-czasSladow).Unix()
-	if _, err := tx.ExecContext(ctx, skasujElementy, granica, maksWpisow); err != nil {
-		return 0, err
-	}
-	wynik, err := tx.ExecContext(ctx, skasujUsuniete, granica, maksWpisow)
-	if err != nil {
-		return 0, err
-	}
-	ile, err := wynik.RowsAffected()
-	return int(ile), err
 }
