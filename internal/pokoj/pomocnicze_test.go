@@ -116,6 +116,7 @@ type odebrana struct {
 	X, Y      int64
 	Wersja    int64
 	Powod     string
+	Nazwa     string
 	Osoby     []protokol.ObecnaKarta
 	OdNowa    bool
 	Dalej     bool

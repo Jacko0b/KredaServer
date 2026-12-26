@@ -1,4 +1,4 @@
-// Co pokój wysyła której karcie: obecność, zapisane zmiany i ruch na żywo. Kawałki są w porcje.go.
+// Co pokój wysyła której karcie: obecność, nazwę tablicy, zapisane zmiany i ruch na żywo. Kawałki są w porcje.go.
 // Wszystko tutaj wykonuje gorutyna pokoju.
 
 package pokoj
@@ -18,6 +18,7 @@ func (p *pokoj) dodaj(k *karta) {
 	k.kolor = p.kolorDla(k.osoba)
 	p.karty = append(p.karty, k)
 	p.oglosOsoby()
+	p.wyslijNazwe(k)
 }
 
 // kolorDla daje osobie kolor jej pozostałych kart, a przy pierwszej najmniejszy numer, którego nie ma nikt obecny.
@@ -50,6 +51,23 @@ func (p *pokoj) oglosOsoby() {
 	}
 	for _, k := range p.karty {
 		k.wyslij(protokol.KodujOsoby(k.nr, obecne))
+	}
+}
+
+// wyslijNazwe czyta nazwę z bazy i ustawia ją w kolejkach kart. Robi to gorutyna pokoju, więc przy dwóch zmianach naraz
+// ostatnia wysłana nazwa jest zawsze tą z bazy. Odczyt jednego wiersza nie wstrzymuje ruchu na żywo.
+func (p *pokoj) wyslijNazwe(karty ...*karta) {
+	// Bez kontekstu jednej karty: jej rozłączenie nie może zabrać nazwy pozostałym.
+	nazwa, err := p.magazyn.NazwaTablicy(p.zapisy, p.tablica)
+	if err != nil {
+		for _, k := range karty {
+			k.zawiedz("odczyt nazwy tablicy", err)
+		}
+		return
+	}
+	dane, err := protokol.KodujNazwe(nazwa)
+	for _, k := range karty {
+		k.wyslij(dane, err)
 	}
 }
 

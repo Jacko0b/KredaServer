@@ -53,6 +53,14 @@ func KodujOsoby(ty int64, osoby []ObecnaKarta) ([]byte, error) {
 	}{"osoby", ty, osoby})
 }
 
+// KodujNazwe mówi, jak nazywa się tablica.
+func KodujNazwe(nazwa string) ([]byte, error) {
+	return json.Marshal(struct {
+		Typ   string `json:"typ"`
+		Nazwa string `json:"nazwa"`
+	}{"nazwa", nazwa})
+}
+
 // KodujKawalek odpowiada na prośbę o jeden kawałek.
 func KodujKawalek(k WyslanyKawalek) ([]byte, error) {
 	return json.Marshal(struct {

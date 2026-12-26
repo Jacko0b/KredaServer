@@ -84,6 +84,18 @@ func (m *Magazyn) NazwaTablicy(ctx context.Context, tablica uuid.UUID) (string, 
 	return nazwa, brakZamiastPustego(err)
 }
 
+// ZmienNazwe zapisuje nową nazwę tylko wtedy, gdy w chwili zapisu sesja o tym skrócie, używana po podanej chwili,
+// należy do członka tablicy. Inaczej zwraca ErrBrak.
+func (m *Magazyn) ZmienNazwe(ctx context.Context, tablica uuid.UUID, nazwa string, sesja []byte, uzytaPo time.Time) error {
+	wynik, err := m.zapis.ExecContext(ctx, `
+		UPDATE tablice SET nazwa = ?
+		WHERE id = ? AND EXISTS (
+			SELECT 1 FROM czlonkowie JOIN sesje ON sesje.konto = czlonkowie.konto
+			WHERE czlonkowie.tablica = tablice.id AND sesje.skrot = ? AND sesje.uzyto > ?)`,
+		nazwa, tablica, sesja, uzytaPo.Unix())
+	return zmieniono(wynik, err, ErrBrak)
+}
+
 // TabliceOsoby zwraca tablice, których ta osoba jest członkiem, od najnowszej.
 func (m *Magazyn) TabliceOsoby(ctx context.Context, konto int64) ([]Tablica, error) {
 	return zbierz(ctx, m.odczyt, odczytajTablice, `

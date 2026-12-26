@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -49,7 +50,12 @@ func otworz(t *testing.T, folder string) (*magazyn.Magazyn, http.Handler) {
 
 func zadanie(t *testing.T, h http.Handler, metoda, sciezka, tresc string, ciasteczko *http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
-	r := httptest.NewRequestWithContext(t.Context(), metoda, sciezka, strings.NewReader(tresc))
+	return zadanieZTrescia(t, h, metoda, sciezka, strings.NewReader(tresc), ciasteczko)
+}
+
+func zadanieZTrescia(t *testing.T, h http.Handler, metoda, sciezka string, tresc io.Reader, ciasteczko *http.Cookie) *httptest.ResponseRecorder {
+	t.Helper()
+	r := httptest.NewRequestWithContext(t.Context(), metoda, sciezka, tresc)
 	r.Header.Set("Origin", wlasnyAdres)
 	r.Header.Set("Content-Type", "application/json")
 	if ciasteczko != nil {

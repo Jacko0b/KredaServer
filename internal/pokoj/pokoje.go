@@ -36,10 +36,10 @@ type Pokoje struct {
 	osoby   map[int64]*osoba // według numeru konta
 }
 
-// otwarty to pokój razem z liczbą kart, które z niego korzystają.
+// otwarty to pokój razem z liczbą kart i ogłoszeń, które z niego korzystają.
 type otwarty struct {
 	*pokoj
-	karty      int
+	korzysta   int
 	sprzatanie *time.Timer // zamyka pusty pokój
 }
 
@@ -131,10 +131,7 @@ func (p *Pokoje) wejdz(przepustka konta.Przepustka) (*otwarty, *osoba, error) {
 		pok = &otwarty{pokoj: nowyPokoj(p, przepustka.Tablica())}
 		p.otwarte[przepustka.Tablica()] = pok
 	}
-	pok.karty++
-	if pok.sprzatanie != nil {
-		pok.sprzatanie.Stop()
-	}
+	pok.zajmij()
 	p.rozmowy.Add(1)
 	return pok, o, nil
 }
@@ -143,16 +140,50 @@ func (p *Pokoje) wyjdz(przepustka konta.Przepustka, pok *otwarty) {
 	defer p.rozmowy.Done()
 	p.blokada.Lock()
 	defer p.blokada.Unlock()
-	pok.karty--
-	if pok.karty == 0 {
-		pok.sprzatanie = time.AfterFunc(czasPustegoPokoju, func() { p.usunPusty(przepustka.Tablica(), pok) })
-	}
+	p.pusc(przepustka.Tablica(), pok)
 	o := p.osoby[przepustka.Konto()]
 	o.karty--
 	if o.karty == 0 {
 		o.wyszla = time.Now()
 		time.AfterFunc(oknoTempa, func() { p.zapomnij(o) })
 		p.odnotujOsoby()
+	}
+}
+
+// OglosNazwe wysyła kartom otwartym na tej tablicy jej nazwę z bazy. Wywołuje się ją po zapisie nowej.
+func (p *Pokoje) OglosNazwe(przepustka konta.Przepustka) {
+	if przepustka.Pusta() {
+		return
+	}
+	p.blokada.Lock()
+	pok, jest := p.otwarte[przepustka.Tablica()]
+	if jest {
+		pok.zajmij() // żeby pokój nie zniknął, zanim przyjmie zlecenie
+	}
+	p.blokada.Unlock()
+	if !jest {
+		return
+	}
+	// Bez blokady, bo pokój może być chwilę zajęty, a pozostałe nie mogą na niego czekać.
+	pok.zlec(func() { pok.wyslijNazwe(pok.karty...) })
+	p.blokada.Lock()
+	defer p.blokada.Unlock()
+	p.pusc(przepustka.Tablica(), pok)
+}
+
+// zajmij nie pozwala zamknąć pokoju, dopóki nie nastąpi pusc. Wymaga blokady Pokoi.
+func (o *otwarty) zajmij() {
+	o.korzysta++
+	if o.sprzatanie != nil {
+		o.sprzatanie.Stop()
+	}
+}
+
+// pusc wymaga blokady Pokoi.
+func (p *Pokoje) pusc(tablica uuid.UUID, pok *otwarty) {
+	pok.korzysta--
+	if pok.korzysta == 0 {
+		pok.sprzatanie = time.AfterFunc(czasPustegoPokoju, func() { p.usunPusty(tablica, pok) })
 	}
 }
 
@@ -170,7 +201,7 @@ func (p *Pokoje) zapomnij(o *osoba) {
 func (p *Pokoje) usunPusty(tablica uuid.UUID, pok *otwarty) {
 	p.blokada.Lock()
 	defer p.blokada.Unlock()
-	if pok.karty == 0 && p.otwarte[tablica] == pok {
+	if pok.korzysta == 0 && p.otwarte[tablica] == pok {
 		delete(p.otwarte, tablica)
 		pok.zamknij()
 	}
