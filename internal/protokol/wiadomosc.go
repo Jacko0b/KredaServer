@@ -5,6 +5,7 @@ package protokol
 import (
 	"errors"
 	"fmt"
+	"math"
 	"uuid"
 )
 
@@ -46,13 +47,14 @@ type Kursor struct {
 }
 
 // Widok to fragment tablicy widoczny na czyimś ekranie. Temu mówi, ile milisekund wcześniej osoba ostatnio coś zrobiła
-// w tej karcie: po tym inni wybierają jedną z jej kart.
+// w tej karcie: po tym inni wybierają jedną z jej kart. Za to numer konta osoby, za której widokiem ta karta podąża.
 type Widok struct {
 	X         int64 `json:"x"`
 	Y         int64 `json:"y"`
 	Szerokosc int64 `json:"szerokosc"`
 	Wysokosc  int64 `json:"wysokosc"`
 	Temu      int64 `json:"temu"`
+	Za        int64 `json:"za,omitzero"` // 0 znaczy, że za nikim
 }
 
 // Czytaj zamienia JSON od przeglądarki na sprawdzoną wiadomość: Kawalki, Punkty, Porzuc, Kursor, Widok
@@ -150,5 +152,8 @@ func (w Widok) sprawdz() error {
 	if err := wZakresie("wysokość", w.Wysokosc, 1, maksBok); err != nil {
 		return err
 	}
-	return wZakresie("temu", w.Temu, 0, maksTemu)
+	if err := wZakresie("temu", w.Temu, 0, maksTemu); err != nil {
+		return err
+	}
+	return wZakresie("za", w.Za, 0, math.MaxInt64)
 }

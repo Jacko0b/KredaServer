@@ -74,7 +74,7 @@ func Nowe(m *magazyn.Magazyn) *Pokoje {
 
 // Rozmawiaj prowadzi rozmowę z jedną kartą przeglądarki i wraca po zamknięciu połączenia. Koniec ctx oznacza,
 // że osoba straciła prawo do tablicy, chyba że ma inną przyczynę niż context.Canceled. Pokój woła odezwalaSie po każdej
-// wiadomości od osoby.
+// wiadomości, która świadczy, że osoba używa tablicy.
 func (p *Pokoje) Rozmawiaj(ctx context.Context, przepustka konta.Przepustka, polaczenie Polaczenie, odezwalaSie func()) {
 	polaczenie.SetReadLimit(protokol.MaksRozmiar)
 	ctx, przerwij := context.WithCancelCause(ctx)
