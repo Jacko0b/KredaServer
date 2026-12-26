@@ -115,6 +115,12 @@ func (p *pokoj) przekazPunkty(autor *karta, w protokol.Punkty) {
 	p.przekazNaZywo(autor, dane, err, func(k *karta) bool { return k.widzi(kawalki) })
 }
 
+// przekazPorzucenie mówi o tym wszystkim, bo pokój nie pamięta, przez które kawałki szła kreska.
+func (p *pokoj) przekazPorzucenie(autor *karta, w protokol.Porzuc) {
+	dane, err := protokol.KodujPorzuc(autor.nr, w)
+	p.przekazNaZywo(autor, dane, err, func(*karta) bool { return true })
+}
+
 // przekazKursor zawiadamia też tych, u których kursor był przedtem, bo inaczej zostałby u nich na zawsze.
 func (p *pokoj) przekazKursor(autor *karta, w protokol.Kursor) {
 	nowe := magazyn.Obrys{X0: w.X, Y0: w.Y, X1: w.X, Y1: w.Y}.Kawalki()

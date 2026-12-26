@@ -124,6 +124,13 @@ od którego liczą się te przesunięcia, a `id` jest takie, jakie dostanie goto
  "przesuniecia": [[10, 0, 500], [-5, 7, 620]], "kolor": "#f76c00", "grubosc": 40, "krycie": 100}
 ```
 
+**`porzuc`**: autor zrezygnował z kreski, której części wysłał w `punkty`, na przykład przerwał ją drugim palcem.
+Gotowa kreska o tym `id` już nie przyjdzie.
+
+```json
+{"typ": "porzuc", "id": "1b4e28ba-2fa1-41d2-883f-0016d3cca427"}
+```
+
 **`zmiana`**: lista zmian do zapisania, opisana w [Elementy i zmiany](#elementy-i-zmiany).
 
 ```json
@@ -200,6 +207,13 @@ patrzący na te kawałki, kursor także ci, u których był poprzednio, a widok 
 {"typ": "kursor", "karta": 1, "x": 512, "y": -80}
 ```
 
+**`porzuc`**: inna karta zrezygnowała z kreski, więc trzeba usunąć to, co przyszło od niej w `punkty` z tym `id`.
+Dostają to wszystkie pozostałe karty, także te, które tej kreski nie widziały.
+
+```json
+{"typ": "porzuc", "karta": 1, "id": "1b4e28ba-2fa1-41d2-883f-0016d3cca427"}
+```
+
 **`puls`**: połączenie działa. Przychodzi co 10 sekund, także gdy na tablicy nic się nie dzieje, bo pingów przeglądarka nie pokazuje
 stronie. Karta na niego [nie odpowiada](#po-utracie-połączenia).
 
@@ -239,8 +253,8 @@ Którą wersję kawałka karta zna i może podać w następnej prośbie:
   dostaje je w porcjach kawałków.
 - Serwer zapisuje i rozsyła naraz najwyżej 2 listy, które coś przywracają, na wszystkich tablicach razem. Następne czekają na
   swoją kolej.
-- Gdy na kartę czeka więcej niż 64 KB, przepadają jej `punkty`, `kursor`, `widok` i `puls`. Ponad 1 MB serwer ją rozłącza. Gdy
-  limit przekracza osoba, traci tę swoją kartę, która najdłużej nie odebrała żadnej całej wiadomości. Gdy przekracza go serwer,
+- Gdy na kartę czeka więcej niż 64 KB, przepadają jej `punkty`, `porzuc`, `kursor`, `widok` i `puls`. Ponad 1 MB serwer ją rozłącza.
+  Gdy limit przekracza osoba, traci tę swoją kartę, która najdłużej nie odebrała żadnej całej wiadomości. Gdy przekracza go serwer,
   taką kartę traci osoba, na którą czeka najwięcej bajtów. Kto wolno odbiera jedną porcję, nie traci więc przez ten limit
   połączenia, dopóki inni trzymają po dwie, także wtedy, gdy ich karty po rozłączeniu od razu wracają.
 - Porcja kawałka ma około 512 KB. Może być większa najwyżej o jeden element. Naraz czekają na odebranie najwyżej 2 porcje jednej osoby,

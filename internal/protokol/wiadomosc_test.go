@@ -17,6 +17,7 @@ func TestPoprawneWiadomosci(t *testing.T) {
 		`{"typ":"widok","x":1,"y":2,"szerokosc":300,"wysokosc":200}`: protokol.Widok{X: 1, Y: 2, Szerokosc: 300, Wysokosc: 200},
 		`{"typ":"kawalki","kawalki":[{"x":-1,"y":2,"wersja":3}]}`:    protokol.Kawalki{Kawalki: []protokol.Kawalek{{X: -1, Y: 2, Wersja: 3}}},
 		`{"typ":"kawalki","kawalki":[]}`:                             protokol.Kawalki{Kawalki: []protokol.Kawalek{}},
+		`{"typ":"porzuc","id":` + id + `}`:                           protokol.Porzuc{ID: uuid.MustParse(strings.Trim(id, `"`))},
 	} {
 		if jest, err := protokol.Czytaj([]byte(dane)); err != nil || fmt.Sprint(jest) != fmt.Sprint(chce) {
 			t.Errorf("%s: %+v i błąd %v, a miało być %+v", dane, jest, err, chce)
@@ -54,6 +55,8 @@ func TestOdrzuconeWiadomosci(t *testing.T) {
 		"powtórzony kawałek":  `{"typ":"kawalki","kawalki":[{"x":1,"y":2,"wersja":0},{"x":1,"y":2,"wersja":3}]}`,
 		"punkty bez kreski":   `{"typ":"punkty","id":` + id + `}`,
 		"punkty bez id":       `{"typ":"punkty"}`,
+		"porzuc bez id":       `{"typ":"porzuc"}`,
+		"porzuc ze złym id":   `{"typ":"porzuc","id":"kreska"}`,
 		"za duża wiadomość":   `{"typ":"kursor","x":0,"y":0,"smiec":"` + strings.Repeat("a", protokol.MaksRozmiar) + `"}`,
 		"pusta lista zmian":   `{"typ":"zmiana","id":` + id + `,"zmiany":[]}`,
 		"zmiana bez elementu": string(lista(`{"operacja":"dodaj"}`)),
