@@ -128,7 +128,7 @@ func KodujLaser(karta int64, l Laser) ([]byte, error) {
 		Typ   string         `json:"typ"`
 		Karta int64          `json:"karta"`
 		Tresc jsontext.Value `json:",embed"`
-	}{"laser", karta, jsontext.Value(l.Tresc)})
+	}{"laser", karta, l.Tresc})
 }
 
 // KodujKursor przekazuje położenie kursora innej karty.
