@@ -33,6 +33,7 @@ func TestUzyciemJestTylkoDzialanieOsoby(t *testing.T) {
 		{"kursor", `{"typ":"kursor","x":0,"y":0}`, 1},
 		{"punkty", `{"typ":"punkty","id":"1b4e28ba-2fa1-41d2-883f-0016d3cca427","x":0,"y":0,"przesuniecia":[],"kolor":"#000000","grubosc":40,"krycie":100}`, 1},
 		{"porzucenie kreski", `{"typ":"porzuc","id":"1b4e28ba-2fa1-41d2-883f-0016d3cca427"}`, 1},
+		{"laser", `{"typ":"laser","x":0,"y":0,"przesuniecia":[]}`, 1},
 		{"zmiana", dodanie(), 1},
 	} {
 		przed := b.odezwalaSie.Load()

@@ -306,7 +306,7 @@ jest tylko wiadomość, za którą stoi działanie osoby:
 
 | Wiadomość | Czy przedłuża sesję |
 |---|---|
-| `zmiana`, `punkty`, `porzuc`, `kursor` | tak |
+| `zmiana`, `punkty`, `porzuc`, `laser`, `kursor` | tak |
 | `widok` | tylko gdy `temu` jest mniejsze niż minuta. To zapas na czas, w którym wiadomość dociera. |
 | `kawalki` | nie, bo każdemu ruchowi osoby towarzyszy `widok` |
 | odrzucona z powodu błędnej treści | nie |
