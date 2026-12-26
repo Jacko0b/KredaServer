@@ -155,9 +155,10 @@ Gotowa kreska o tym `id` już nie przyjdzie.
 
 **`kursor`** i **`widok`**: gdzie jest kursor i jaki prostokąt tablicy widać na ekranie. Bok widoku ma od 1 do 1 000 000.
 `temu` mówi, ile milisekund wcześniej osoba ostatnio coś zrobiła w tej karcie, czyli zmieniła widok albo tablicę: od 0 do
-2 592 000 000 (30 dni), a brak pola znaczy 0. Po powrocie połączenia karta wysyła widok z prawdziwym `temu`, żeby sam powrót nie
-wyglądał na działanie. `za` to numer konta osoby, za której widokiem ta karta [podąża](#podążanie). Brak pola albo 0 znaczy, że
-za nikim, a serwer przekazuje wtedy widok bez `za`. Karta wysyła `widok` także wtedy, gdy zaczyna albo kończy podążać. Serwer pamięta kursor i widok tylko do końca połączenia.
+2 592 000 000 (30 dni), a brak pola znaczy 0. Po powrocie połączenia karta wysyła widok z prawdziwym `temu`, żeby sam
+powrót nie wyglądał na działanie. `za` to numer konta osoby, za której widokiem ta karta [podąża](#podążanie). Brak pola albo
+0 znaczy, że za nikim, a serwer przekazuje wtedy widok bez `za`. Karta wysyła `widok` także wtedy, gdy zaczyna albo kończy
+podążać. Serwer pamięta kursor i widok tylko do końca połączenia.
 
 ```json
 {"typ": "kursor", "x": 512, "y": -80}
