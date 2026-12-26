@@ -1,4 +1,4 @@
-// Testy limitów jednej karty: co przepada, co rozłącza, ile zajmuje miejsca i ile wiadomości wolno wysłać.
+// Testy limitów jednej karty: co przepada, co rozłącza i ile zajmuje miejsca.
 
 package pokoj
 
@@ -6,20 +6,7 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 )
-
-// nowaKolejkaTestowa zwraca też kontekst karty, który kończy się razem z jej rozłączeniem.
-func nowaKolejkaTestowa(t *testing.T, p *poczekalnia, o *osoba) (*kolejka, context.Context) {
-	t.Helper()
-	ctx, przerwij := context.WithCancelCause(t.Context())
-	t.Cleanup(func() { przerwij(nil) })
-	return p.nowaKolejka(o, przerwij), ctx
-}
-
-func bajty(ile int) wiadomosc {
-	return wiadomosc{dane: make([]byte, ile)}
-}
 
 func TestNajpierwPrzepadaRuchNaZywo(t *testing.T) {
 	q, ctx := nowaKolejkaTestowa(t, nowaPoczekalnia(), &osoba{})
@@ -77,21 +64,5 @@ func TestKolejkaKonczySieZKontekstem(t *testing.T) {
 	przerwij()
 	if _, jest := q.pierwsza(ctx); jest {
 		t.Error("po końcu rozmowy kolejka oddała wiadomość")
-	}
-}
-
-func TestStoWiadomosciWDowolnejSekundzie(t *testing.T) {
-	var limit tempo
-	start := time.Now()
-	for i := range maksNaSekunde {
-		if !limit.wolno(start.Add(time.Duration(i) * 9 * time.Millisecond)) {
-			t.Fatalf("wiadomość %d odrzucona", i+1)
-		}
-	}
-	if limit.wolno(start.Add(999 * time.Millisecond)) {
-		t.Error("101. wiadomość w tej samej sekundzie przyjęta")
-	}
-	if !limit.wolno(start.Add(time.Second)) || limit.wolno(start.Add(time.Second)) {
-		t.Error("po sekundzie od pierwszej wiadomości ma się zwolnić dokładnie jedno miejsce")
 	}
 }
