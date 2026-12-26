@@ -164,13 +164,17 @@ Serwer pamięta je tylko do końca połączenia.
 ### Od serwera
 
 **`osoby`**: kto jest na tablicy. Przychodzi zaraz po wejściu i po każdym wejściu lub wyjściu. Jeden wpis to jedna karta,
-więc ten sam nick może się powtarzać. `ty` to numer karty, która dostała wiadomość. `widok` jest tylko wtedy, gdy karta go podała.
+więc ta sama osoba może się powtarzać. `ty` to numer karty, która dostała wiadomość. `widok` jest tylko wtedy, gdy karta go podała.
+`konto` to numer konta, ten sam co `id` w [liście członków](#zaproszenia-i-członkowie). `kolor` to numer koloru osoby: przy wejściu
+dostaje najmniejszy od 0, którego nie ma nikt obecny na tej tablicy, mają go wszystkie jej karty, a zwalnia go wyjście ostatniej.
+Kto wyjdzie i wróci, może dostać inny. Barwy wybiera przeglądarka i ma ich 10, bo tyle osób Kreda przewiduje naraz; od
+jedenastej się powtarzają.
 Gdy karta znika z listy, znika też jej kursor i niedokończona kreska.
 
 ```json
 {"typ": "osoby", "ty": 2, "osoby": [
-  {"karta": 1, "nick": "ola", "widok": {"x": 0, "y": 0, "szerokosc": 19200, "wysokosc": 10800}},
-  {"karta": 2, "nick": "kuba"}]}
+  {"karta": 1, "konto": 1, "nick": "ola", "kolor": 0, "widok": {"x": 0, "y": 0, "szerokosc": 19200, "wysokosc": 10800}},
+  {"karta": 2, "konto": 4, "nick": "kuba", "kolor": 1}]}
 ```
 
 **`nazwa`**: jak nazywa się tablica. Przychodzi zaraz po pierwszym `osoby` i po każdej [zmianie nazwy](#nazwa-tablicy), do
