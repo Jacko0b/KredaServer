@@ -1,5 +1,5 @@
-// Sprzątanie śladów po elementach, usuniętych elementów i dawnych kolejności, które są starsze niż czasSladow. Kasuje
-// porcjami, w transakcji zapisującego.
+// Sprzątanie śladów po elementach, usuniętych elementów z ich przypięciami i dawnych kolejności, które są starsze niż
+// czasSladow. Kasuje porcjami, w transakcji zapisującego.
 
 package magazyn
 
@@ -35,7 +35,13 @@ const (
 		DELETE FROM elementy WHERE rowid IN (
 			SELECT e.rowid FROM (` + porcjaUsunietych + `) AS dawne
 			CROSS JOIN elementy AS e ON e.tablica = dawne.tablica AND e.id = dawne.element)`
-	skasujUsuniete = "DELETE FROM usuniete WHERE (tablica, element) IN (" + porcjaUsunietych + ")"
+	przypieciaDawnych = `
+		DELETE FROM przypiecia WHERE rowid IN (
+			SELECT p.rowid FROM (` + porcjaUsunietych + `) AS dawne
+			CROSS JOIN przypiecia AS p ON p.tablica = dawne.tablica AND dawne.element = `
+	skasujPrzypieciaStrzalek = przypieciaDawnych + "p.strzalka LIMIT ?)"
+	skasujPrzypieciaCelow    = przypieciaDawnych + "p.cel LIMIT ?)"
+	skasujUsuniete           = "DELETE FROM usuniete WHERE (tablica, element) IN (" + porcjaUsunietych + ")"
 
 	skasujKolejnosci = `
 		DELETE FROM dawne_kolejnosci WHERE (tablica, lista, element) IN (
@@ -71,11 +77,20 @@ func usunStareSlady(ctx context.Context, tx *sql.Tx, teraz time.Time) (int, erro
 }
 
 // skasujDawnoUsuniete kasuje na stałe najwyżej maksWpisow najdawniej usuniętych elementów, których nie da się już
-// przywrócić. Zwraca ich liczbę, a resztę zostawia następnym transakcjom.
+// przywrócić, i ich przypięcia. Zwraca liczbę skasowanych, a resztę zostawia następnym transakcjom.
 func skasujDawnoUsuniete(ctx context.Context, tx *sql.Tx, teraz time.Time) (int, error) {
 	granica := teraz.Add(-czasSladow).Unix()
+	przypiecia := 0
+	for _, polecenie := range []string{skasujPrzypieciaStrzalek, skasujPrzypieciaCelow} {
+		ile, err := ileZmienionych(tx.ExecContext(ctx, polecenie, granica, maksWpisow, maksWpisow))
+		przypiecia += ile
+		if err != nil || ile == maksWpisow {
+			return przypiecia, err // przypięć może być więcej, a każde musi mieć cel, więc elementy jeszcze czekają
+		}
+	}
 	if _, err := tx.ExecContext(ctx, skasujElementy, granica, maksWpisow); err != nil {
 		return 0, err
 	}
-	return ileZmienionych(tx.ExecContext(ctx, skasujUsuniete, granica, maksWpisow))
+	usuniete, err := ileZmienionych(tx.ExecContext(ctx, skasujUsuniete, granica, maksWpisow))
+	return przypiecia + usuniete, err
 }

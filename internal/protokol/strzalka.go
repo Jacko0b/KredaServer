@@ -24,26 +24,30 @@ type strzalka struct {
 	styl
 }
 
-// czytajStrzalke, tak jak czytajKreske, składa wygląd na nowo.
-func czytajStrzalke(dane []byte) (Obrys, json.RawMessage, error) {
+// czytajStrzalke, tak jak czytajKreske, składa wygląd na nowo. Przypięć w nim nie ma, bo baza trzyma je osobno.
+func czytajStrzalke(dane []byte) (Obrys, json.RawMessage, Przypiecia, error) {
 	var s strzalka
 	if err := dekoduj(dane, &s); err != nil {
-		return Obrys{}, nil, err
+		return Obrys{}, nil, nil, err
 	}
 	switch s.Groty {
 	case bezGrotow, "poczatek", "koniec", "oba":
 	default:
-		return Obrys{}, nil, errors.New("groty muszą mieć wartość brak, poczatek, koniec albo oba")
+		return Obrys{}, nil, nil, errors.New("groty muszą mieć wartość brak, poczatek, koniec albo oba")
 	}
 	if err := s.sprawdz(); err != nil {
-		return Obrys{}, nil, err
+		return Obrys{}, nil, nil, err
 	}
 	obrys, err := s.obrys()
 	if err != nil {
-		return Obrys{}, nil, err
+		return Obrys{}, nil, nil, err
+	}
+	przypiecia, err := czytajPrzypiecia(dane)
+	if err != nil {
+		return Obrys{}, nil, nil, err
 	}
 	wyglad, err := json.Marshal(s)
-	return obrys, wyglad, err
+	return obrys, wyglad, przypiecia, err
 }
 
 func (s strzalka) obrys() (Obrys, error) {

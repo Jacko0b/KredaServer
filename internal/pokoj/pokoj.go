@@ -87,7 +87,8 @@ func (p *pokoj) zapisz(autor *karta, lista protokol.ListaZmian) {
 		})
 		<-ogloszony // do tego czasu elementy odczytane z bazy są w pamięci
 	case errors.Is(err, magazyn.ErrBrakElementu), errors.Is(err, magazyn.ErrElementIstnieje),
-		errors.Is(err, magazyn.ErrPozaTablica), errors.Is(err, magazyn.ErrZaDuzaLista), errors.Is(err, magazyn.ErrBrakObrazu):
+		errors.Is(err, magazyn.ErrPozaTablica), errors.Is(err, magazyn.ErrZaDuzaLista), errors.Is(err, magazyn.ErrBrakObrazu),
+		errors.Is(err, magazyn.ErrZlyCel):
 		autor.odrzuc(lista.ID, err)
 	default:
 		autor.zawiedz("zapis listy zmian", err)
@@ -107,8 +108,18 @@ func doZapisu(tablica uuid.UUID, autor int64, lista protokol.ListaZmian) magazyn
 				Obrys:  magazyn.Obrys(z.Element.Obrys),
 				Wyglad: z.Element.Wyglad,
 				Obraz:  z.Element.Obraz,
+
+				Przypiecia: przypieciaDoZapisu(z.Element.Przypiecia),
 			},
 		})
 	}
 	return l
+}
+
+func przypieciaDoZapisu(przypiecia protokol.Przypiecia) map[magazyn.KoniecStrzalki]magazyn.Przypiecie {
+	doZapisu := make(map[magazyn.KoniecStrzalki]magazyn.Przypiecie, len(przypiecia))
+	for koniec, p := range przypiecia {
+		doZapisu[magazyn.KoniecStrzalki(koniec)] = magazyn.Przypiecie{Cel: p.Element, X: p.X, Y: p.Y}
+	}
+	return doZapisu
 }

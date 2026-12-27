@@ -140,9 +140,7 @@ func doWyslania(k magazyn.Kawalek, odczyt magazyn.Odczyt) protokol.WyslanyKawale
 		Elementy: make([]protokol.WyslanyElement, len(odczyt.Elementy)),
 	}
 	for i, e := range odczyt.Elementy {
-		wyslany.Elementy[i] = protokol.WyslanyElement{
-			ID: e.ID, Rodzaj: e.Rodzaj, Kolejnosc: e.Kolejnosc, Wersja: e.Wersja, Wyglad: e.Wyglad,
-		}
+		wyslany.Elementy[i] = elementDoWyslania(e)
 	}
 	return wyslany
 }

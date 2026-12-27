@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 	"uuid"
 )
@@ -58,6 +59,9 @@ type Element struct {
 	Wersja    int64 // wersja tablicy po ostatniej zmianie elementu
 	Wyglad    json.RawMessage
 	Obraz     string // skrót pliku, który element pokazuje, pusty, gdy żadnego. Liczy się tylko przy zapisie.
+
+	// Przypiecia ma tylko strzałka. Odczyt pomija przypięcia do usuniętych elementów.
+	Przypiecia map[KoniecStrzalki]Przypiecie
 }
 
 // Operacja mówi, co zrobić z elementem.
@@ -97,6 +101,9 @@ type Lista struct {
 type Zapis struct {
 	Wersja int64    // wersja tablicy po tej liście
 	Skutki []Skutek // po jednym na zmianę, w tej samej kolejności. Pusty, gdy zmiana nie miała czego zmienić.
+	// Dopasowane to strzałki, które serwer zmienił sam, po wszystkich zmianach listy, bo ruszył się ich cel. Autor
+	// listy też o nich nie wie. Wszystkie mają ZBazy.
+	Dopasowane []Skutek
 	// BezWygladu znaczy, że przywrócone elementy zajmują za dużo, więc ich wygląd trzeba odczytać z kawałków.
 	BezWygladu bool
 }
@@ -105,7 +112,7 @@ type Zapis struct {
 type Skutek struct {
 	Kolejnosc int64    // 0 po usunięciu
 	Kawalki   []string // stare i nowe kawałki elementu, nazwane jak w Obrys.Kawalki
-	ZBazy     *Element // cały element, tylko wtedy, gdy zostaje na tablicy, a lista nie ma jego wyglądu
+	ZBazy     *Element // cały element, gdy zostaje na tablicy, a lista nie ma jego wyglądu albo jest przypiętą strzałką
 }
 
 // zapisListy to to, co wspólne dla wszystkich zmian jednej listy.
@@ -118,6 +125,7 @@ type zapisListy struct {
 	teraz   int64 // sekundy od 1970 roku
 	wpisy   int   // koszt listy: wpisy w kawałkach wstawione i zamienione w ślady oraz szukanie, które niczego nie znalazło
 	skutki  []Skutek
+	ruszone []ruszony
 
 	bajtyPrzywroconych, bajtyPrzestawionych int
 }
@@ -141,13 +149,38 @@ func zapiszListe(ctx context.Context, tx *sql.Tx, l Lista, teraz time.Time) (zap
 			return Zapis{}, z.wpisy, fmt.Errorf("zmiana %d: %w", i+1, err)
 		}
 		// Limit jest sprawdzany w trakcie, bo dopiero baza wie, w ilu kawałkach był element i ile zajmuje jego wygląd.
-		if z.wpisy > maksWpisow || z.bajtyPrzestawionych > maksPrzestawionych {
+		if z.zaDuzo() {
 			return Zapis{}, z.wpisy, ErrZaDuzaLista
 		}
 	}
+	skutki := z.skutki
+	z.skutki = nil // od teraz zbiera dopasowane strzałki
+	if err := z.dopasujStrzalki(ctx); err != nil {
+		return Zapis{}, z.wpisy, err
+	}
+	if err := dolaczPrzypiecia(ctx, tx, z.tablica, odczytane(skutki, z.skutki)); err != nil {
+		return Zapis{}, z.wpisy, err
+	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO listy (tablica, id, wersja) VALUES (?, ?, ?)", z.tablica, l.ID, z.wersja)
-	zapis = Zapis{Wersja: z.wersja, Skutki: z.skutki, BezWygladu: z.bajtyPrzywroconych > maksPrzywroconych}
+	zapis = Zapis{
+		Wersja: z.wersja, Skutki: skutki, Dopasowane: z.skutki,
+		BezWygladu: z.bajtyPrzywroconych > maksPrzywroconych,
+	}
 	return zapis, z.wpisy, err
+}
+
+func (z *zapisListy) zaDuzo() bool {
+	return z.wpisy > maksWpisow || z.bajtyPrzestawionych > maksPrzestawionych
+}
+
+// odczytane zwraca elementy ze skutków, które mają stan z bazy.
+func odczytane(skutki ...[]Skutek) (elementy []*Element) {
+	for _, skutek := range slices.Concat(skutki...) {
+		if skutek.ZBazy != nil {
+			elementy = append(elementy, skutek.ZBazy)
+		}
+	}
+	return elementy
 }
 
 func (z *zapisListy) wykonaj(ctx context.Context, zmiana Zmiana) error {
@@ -190,7 +223,13 @@ func (z *zapisListy) dodaj(ctx context.Context, e Element) error {
 	if !dodany {
 		return ErrElementIstnieje
 	}
-	z.skutki = append(z.skutki, Skutek{Kolejnosc: kolejnosc, Kawalki: e.Obrys.Kawalki()})
+	skutek := Skutek{Kolejnosc: kolejnosc, Kawalki: e.Obrys.Kawalki()}
+	if len(e.Przypiecia) > 0 { // nowego elementu bez przypięć nic jeszcze nie dotyczy
+		if skutek.ZBazy, err = z.przypnij(ctx, e); err != nil {
+			return err
+		}
+	}
+	z.skutki = append(z.skutki, skutek)
 	return z.wstawDoKawalkow(ctx, e)
 }
 
@@ -214,12 +253,17 @@ func (z *zapisListy) zmien(ctx context.Context, e Element) error {
 	if err != nil {
 		return err
 	}
-	z.skutki = append(z.skutki, Skutek{Kolejnosc: kolejnosc, Kawalki: append(stare, e.Obrys.Kawalki()...)})
+	przypieta, err := z.przypnij(ctx, e)
+	if err != nil {
+		return err
+	}
+	z.skutki = append(z.skutki, Skutek{Kolejnosc: kolejnosc, Kawalki: append(stare, e.Obrys.Kawalki()...), ZBazy: przypieta})
 	return z.wstawDoKawalkow(ctx, e)
 }
 
 // przesun zmienia tylko położenie: obrys przesuwa się o tyle, o ile punkt początkowy zapisany w wyglądzie.
 func (z *zapisListy) przesun(ctx context.Context, id uuid.UUID, miejsce Punkt) error {
+	z.ruszone = append(z.ruszone, ruszony{id: id})
 	return z.przestaw(ctx, id, `
 		UPDATE elementy SET
 			x0 = x0 + ?1 - (wyglad ->> 'x'), x1 = x1 + ?1 - (wyglad ->> 'x'),
@@ -260,6 +304,7 @@ func (z *zapisListy) usun(ctx context.Context, id uuid.UUID) error {
 		z.pomin()
 		return nil
 	}
+	z.ruszone = append(z.ruszone, ruszony{id: id, zniknal: true})
 	stare, err := z.zabierzZKawalkow(ctx, id)
 	z.skutki = append(z.skutki, Skutek{Kawalki: stare})
 	return err
@@ -280,6 +325,7 @@ func (z *zapisListy) przywroc(ctx context.Context, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
+	z.ruszone = append(z.ruszone, ruszony{id: id, wrocil: true})
 	z.bajtyPrzywroconych += len(e.Wyglad)
 	if z.bajtyPrzywroconych > maksPrzywroconych {
 		e.Wyglad = nil

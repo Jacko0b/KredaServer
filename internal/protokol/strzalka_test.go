@@ -11,7 +11,7 @@ import (
 const poprawnaStrzalka = `{"x":10,"y":-20,"dx":-300,"dy":40,"groty":"koniec","kolor":"#f76c00","grubosc":5,"krycie":100}`
 
 func TestStrzalkaMaObrysZGrotemAWygladTylkoZnanePola(t *testing.T) {
-	obrys, wyglad, err := czytajStrzalke([]byte(strings.Replace(poprawnaStrzalka, "{", `{"obce":1,`, 1)))
+	obrys, wyglad, _, err := czytajStrzalke([]byte(strings.Replace(poprawnaStrzalka, "{", `{"obce":1,`, 1)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func TestStrzalkaMaObrysZGrotemAWygladTylkoZnanePola(t *testing.T) {
 }
 
 func TestStrzalkaBezGrotowMaObrysJakLinia(t *testing.T) {
-	obrys, _, err := czytajStrzalke([]byte(strings.Replace(poprawnaStrzalka, "koniec", "brak", 1)))
+	obrys, _, _, err := czytajStrzalke([]byte(strings.Replace(poprawnaStrzalka, "koniec", "brak", 1)))
 	if chce := (Obrys{X0: -293, Y0: -23, X1: 13, Y1: 23}); err != nil || obrys != chce {
 		t.Errorf("obrys %+v (błąd %v), a miał być %+v", obrys, err, chce)
 	}
@@ -62,7 +62,7 @@ func TestGraniceStrzalki(t *testing.T) {
 		if !strings.Contains(poprawnaStrzalka, p.bylo) {
 			t.Fatalf("%s: w poprawnej strzałce nie ma %s", nazwa, p.bylo)
 		}
-		if _, _, err := czytajStrzalke([]byte(strings.Replace(poprawnaStrzalka, p.bylo, p.jest, 1))); (err == nil) != p.dobrze {
+		if _, _, _, err := czytajStrzalke([]byte(strings.Replace(poprawnaStrzalka, p.bylo, p.jest, 1))); (err == nil) != p.dobrze {
 			t.Errorf("%s: błąd %v", nazwa, err)
 		}
 	}

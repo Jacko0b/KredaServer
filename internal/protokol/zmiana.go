@@ -42,11 +42,11 @@ type ListaZmian struct {
 	Zmiany []Zmiana
 }
 
-// CzytaWyglad mówi, czy po zapisie zostaje na tablicy choć jeden element, który lista podaje samym identyfikatorem. Jego
-// wygląd zna tylko baza, więc krótka lista może oznaczać dużo danych.
+// CzytaWyglad mówi, czy zapis listy może czytać z bazy elementy, których wyglądu w niej nie ma: podane samym identyfikatorem
+// albo strzałki przypięte do zmienionych. Krótka lista może wtedy oznaczać dużo danych.
 func (l ListaZmian) CzytaWyglad() bool {
 	return slices.ContainsFunc(l.Zmiany, func(z Zmiana) bool {
-		return z.Operacja != Usun && z.Element.Rodzaj == ""
+		return z.Operacja != Dodaj || z.Element.Rodzaj == ""
 	})
 }
 

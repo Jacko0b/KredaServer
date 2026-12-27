@@ -13,9 +13,10 @@ const (
 	// rozmiarPorcji ogranicza pamięć, bo porcja czeka w niej, aż przeglądarka ją odbierze. Zwykły kawałek mieści się w jednej.
 	rozmiarPorcji = 512 << 10 // bajtów
 
-	// Przybliżony rozmiar tego, co przeglądarka dostanie poza wyglądem: pól elementu i identyfikatora ze śladu.
-	rozmiarPol   = 128
-	rozmiarSladu = 40
+	// Przybliżony rozmiar tego, co przeglądarka dostanie poza wyglądem: pól elementu, przypięć i identyfikatora ze śladu.
+	rozmiarPol      = 128
+	rozmiarSladu    = 40
+	rozmiarPrzypiec = 200 // obu końców strzałki, choćby były wolne
 )
 
 // wpisyPoKolei zwraca elementy i ślady nowsze niż wersja ?4, z kawałka ?2 i te, które ładują się zawsze (?3).
@@ -108,6 +109,9 @@ func czytajPorcje(ctx context.Context, tx *sql.Tx, tablica uuid.UUID, k Kawalek,
 		} else {
 			o.Elementy = append(o.Elementy, e)
 			bajty += rozmiarPol + len(e.Wyglad)
+			if e.Rodzaj == rodzajStrzalki {
+				bajty += rozmiarPrzypiec
+			}
 		}
 		return true, nil
 	}
@@ -115,5 +119,9 @@ func czytajPorcje(ctx context.Context, tx *sql.Tx, tablica uuid.UUID, k Kawalek,
 	if err != nil {
 		return Odczyt{}, err
 	}
-	return o, nil
+	elementy := make([]*Element, len(o.Elementy))
+	for i := range o.Elementy {
+		elementy[i] = &o.Elementy[i]
+	}
+	return o, dolaczPrzypiecia(ctx, tx, tablica, elementy)
 }

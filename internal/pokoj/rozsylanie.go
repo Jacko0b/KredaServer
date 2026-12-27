@@ -73,14 +73,22 @@ func (p *pokoj) wyslijNazwe(karty ...*karta) {
 	}
 }
 
-// oglosZapis potwierdza listę autorowi, a innym kartom przekazuje te zmiany, które dotyczą oglądanych kawałków.
+// oglosZapis potwierdza listę autorowi, a innym kartom przekazuje te zmiany, które dotyczą oglądanych kawałków. Strzałki,
+// które serwer dopasował sam, dostaje też autor.
 func (p *pokoj) oglosZapis(autor *karta, lista protokol.ListaZmian, zapis magazyn.Zapis) {
+	dopasowane := dopasowaneStrzalki(zapis)
+	if widoczne, _ := autor.widoczneZmiany(dopasowane, zapis.Dopasowane); len(widoczne) > 0 {
+		// Przed potwierdzeniem, żeby strzałka nie mignęła w dawnym miejscu. Wersja jest poprzednia, bo o reszcie listy mówi
+		// dopiero potwierdzenie, a połączenie może się zerwać między nimi.
+		autor.wyslij(protokol.KodujZmiane(zapis.Wersja-1, widoczne))
+	}
 	autor.wyslij(protokol.KodujPotwierdzenie(lista.ID, zapis.Wersja, kolejnoscElementow(lista, zapis)))
 
-	zmiany := zapisaneZmiany(lista, zapis)
+	zmiany := append(zapisaneZmiany(lista, zapis), dopasowane...)
+	skutki := slices.Concat(zapis.Skutki, zapis.Dopasowane)
 	grupy := map[string][]*karta{} // karty, które widzą te same zmiany, dostają jedną wspólną treść
 	for _, k := range p.karty {
-		widoczne, numery := k.widoczneZmiany(zmiany, zapis.Skutki)
+		widoczne, numery := k.widoczneZmiany(zmiany, skutki)
 		if k == autor || len(widoczne) == 0 {
 			continue
 		}
@@ -93,7 +101,7 @@ func (p *pokoj) oglosZapis(autor *karta, lista protokol.ListaZmian, zapis magazy
 	}
 	// Treść grupy trafia do kolejek, zanim powstanie następna, więc poczekalnia ogranicza pamięć na wszystkie naraz.
 	for _, karty := range grupy {
-		widoczne, _ := karty[0].widoczneZmiany(zmiany, zapis.Skutki)
+		widoczne, _ := karty[0].widoczneZmiany(zmiany, skutki)
 		dane, err := protokol.KodujZmiane(zapis.Wersja, widoczne)
 		for _, k := range karty {
 			k.wyslij(dane, err)
@@ -126,19 +134,37 @@ func zapisaneZmiany(lista protokol.ListaZmian, zapis magazyn.Zapis) []protokol.W
 			zmiany[i] = protokol.WyslanaZmiana{Operacja: protokol.Usun, ID: zmiana.Element.ID}
 			continue
 		}
-		rodzaj, wyglad := zmiana.Element.Rodzaj, zmiana.Element.Wyglad
+		element := protokol.WyslanyElement{Rodzaj: zmiana.Element.Rodzaj, Wyglad: zmiana.Element.Wyglad}
 		if skutek.ZBazy != nil {
-			rodzaj, wyglad = skutek.ZBazy.Rodzaj, skutek.ZBazy.Wyglad
+			element = elementDoWyslania(*skutek.ZBazy)
 		}
+		element.ID, element.Kolejnosc, element.Wersja = zmiana.Element.ID, skutek.Kolejnosc, zapis.Wersja
 		operacja := zmiana.Operacja
 		if operacja != protokol.Dodaj {
 			operacja = protokol.Zmien
 		}
-		zmiany[i] = protokol.WyslanaZmiana{Operacja: operacja, Element: &protokol.WyslanyElement{
-			ID: zmiana.Element.ID, Rodzaj: rodzaj, Kolejnosc: skutek.Kolejnosc, Wersja: zapis.Wersja, Wyglad: wyglad,
-		}}
+		zmiany[i] = protokol.WyslanaZmiana{Operacja: operacja, Element: &element}
 	}
 	return zmiany
+}
+
+func dopasowaneStrzalki(zapis magazyn.Zapis) []protokol.WyslanaZmiana {
+	zmiany := make([]protokol.WyslanaZmiana, len(zapis.Dopasowane))
+	for i, skutek := range zapis.Dopasowane {
+		element := elementDoWyslania(*skutek.ZBazy)
+		zmiany[i] = protokol.WyslanaZmiana{Operacja: protokol.Zmien, Element: &element}
+	}
+	return zmiany
+}
+
+func elementDoWyslania(e magazyn.Element) protokol.WyslanyElement {
+	przypiecia := make(protokol.Przypiecia, len(e.Przypiecia))
+	for koniec, p := range e.Przypiecia {
+		przypiecia[string(koniec)] = protokol.Przypiecie{Element: p.Cel, X: p.X, Y: p.Y}
+	}
+	return protokol.WyslanyElement{
+		ID: e.ID, Rodzaj: e.Rodzaj, Kolejnosc: e.Kolejnosc, Wersja: e.Wersja, Wyglad: e.Wyglad, Przypiecia: przypiecia,
+	}
 }
 
 // widoczneZmiany wybiera zmiany z oglądanych kawałków. Numery wybranych są takie same u kart, które widzą to samo.

@@ -67,16 +67,18 @@ func TestPoprawnaListaZmian(t *testing.T) {
 	}
 }
 
-func TestWygladZBazyCzytaKazdaZmianaZSamymIdOproczUsuniecia(t *testing.T) {
+func TestTylkoDodanieCalychElementowNieCzytaWygladuZBazy(t *testing.T) {
 	usuniecie, przywrocenie := `{"operacja":"usun","id":`+id+`}`, `{"operacja":"dodaj","id":`+id+`}`
 	przesuniecie := `{"operacja":"przesun","id":` + id + `,"x":1,"y":2}`
 	for _, przypadek := range []struct {
 		dane []byte
 		chce bool
 	}{
-		{lista(dodanie, usuniecie), false},
-		{lista(dodanie, usuniecie, przywrocenie), true},
-		{lista(dodanie, usuniecie, przesuniecie), true},
+		{lista(dodanie), false},
+		{lista(dodanie, usuniecie), true}, // strzałki przypięte do usuniętego
+		{lista(dodanie, przywrocenie), true},
+		{lista(strings.Replace(dodanie, `"dodaj"`, `"zmien"`, 1)), true},
+		{lista(dodanie, przesuniecie), true},
 		{lista(`{"operacja":"podSpod","id":` + id + `}`), true},
 	} {
 		w, err := protokol.Czytaj(przypadek.dane)

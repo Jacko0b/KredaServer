@@ -316,3 +316,36 @@ func TestTemuWidokuNarasta(t *testing.T) {
 		t.Errorf("karta bez widoku podała %+v", widok)
 	}
 }
+
+func TestDopasowanaStrzalkePrzedPotwierdzeniemDostajeTezAutor(t *testing.T) {
+	t.Parallel()
+	p, przepustka := nowePokoje(t)
+	autor, oglada := polacz(t, p, przepustka), polacz(t, p, przepustka)
+	for _, karta := range []przegladarka{autor, oglada} {
+		karta.wyslij(patrzTu)
+		karta.odbierz("kawalek")
+	}
+	cel, strzalka := uuid.NewV4(), uuid.NewV4()
+	autor.wyslij(fmt.Sprintf(`{"typ":"zmiana","id":%q,"zmiany":[
+		{"operacja":"dodaj","element":{"id":%q,"rodzaj":"ksztalt","figura":"kolo","x":5000,"y":5000,"szerokosc":100,
+			"wysokosc":100,"kolor":"#000000","grubosc":10,"krycie":100}},
+		{"operacja":"dodaj","element":{"id":%q,"rodzaj":"strzalka","x":5000,"y":5050,"dx":-900,"dy":0,"groty":"brak",
+			"kolor":"#000000","grubosc":10,"krycie":100,"przypiecia":{"poczatek":{"element":%q,"x":0,"y":0.5}}}}]}`,
+		uuid.NewV4(), cel, strzalka, cel))
+	wersja := autor.odbierz("potwierdzenie").Wersja
+	oglada.odbierz("zmiana")
+
+	autor.wyslij(przesuniecia(6000, cel))
+
+	uAutora := autor.odbierz("zmiana") // przed potwierdzeniem, bo odbierz pomija wcześniejsze wiadomości
+	if uAutora.Wersja != wersja || len(uAutora.Zmiany) != 1 || uAutora.Zmiany[0].Element.ID != strzalka.String() ||
+		uAutora.Zmiany[0].Element.X != 6000 {
+		t.Errorf("autor dostał %+v, a miał dostać samą strzałkę i wersję %d sprzed listy", uAutora, wersja)
+	}
+	if potwierdzenie := autor.odbierz("potwierdzenie"); potwierdzenie.Wersja != wersja+1 || len(potwierdzenie.Kolejnosc) != 1 {
+		t.Errorf("potwierdzenie %+v, a miało mieć wersję %d i kolejność samego celu", potwierdzenie, wersja+1)
+	}
+	if uInnych := oglada.odbierz("zmiana"); uInnych.Wersja != wersja+1 || len(uInnych.Zmiany) != 2 {
+		t.Errorf("inni dostali %+v, a mieli dostać cel i strzałkę w jednej wiadomości", uInnych)
+	}
+}

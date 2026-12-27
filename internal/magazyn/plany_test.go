@@ -21,6 +21,11 @@ func TestZapisSzukaKawalkowPoIndeksie(t *testing.T) {
 		"wybór śladów do skasowania": {skasujSlady, 2, "SEARCH kawalki USING COVERING INDEX kawalki_slady (odszedl<?)"},
 		"kasowanie śladów":           {skasujSlady, 2, "SEARCH kawalki USING PRIMARY KEY (tablica=? AND kawalek=? AND element=?)"},
 		"kasowanie elementów":        {skasujElementy, 2, "SEARCH e USING COVERING INDEX sqlite_autoindex_elementy_1 (tablica=? AND id=?)"},
+		"strzałki po celu":           {strzalkiElementu, 3, "SEARCH przypiecia USING INDEX przypiecia_celu (tablica=? AND cel=?)"},
+		"przypięcia strzałek":        {przypieciaStrzalek, 2, "SEARCH p USING INDEX sqlite_autoindex_przypiecia_1 (tablica=? AND strzalka=?)"},
+		"przypięcia do celu":         {skasujPrzypieciaCelow, 3, "SEARCH p USING COVERING INDEX przypiecia_celu (tablica=? AND cel=?)"},
+		"przypięcia strzałki":        {skasujPrzypieciaStrzalek, 3, "SEARCH p USING COVERING INDEX sqlite_autoindex_przypiecia_1 (tablica=? AND strzalka=?)"},
+		"kasowanie przypięć":         {skasujPrzypieciaCelow, 3, "SEARCH przypiecia USING INTEGER PRIMARY KEY (rowid=?)"},
 		"dawne kolejności":           {skasujKolejnosci, 2, "SEARCH dawne_kolejnosci USING COVERING INDEX dawne_kolejnosci_kiedy (kiedy<?)"},
 		"wybór dawno usuniętych":     {skasujUsuniete, 2, "SEARCH usuniete USING COVERING INDEX usuniete_kiedy (kiedy<?)"},
 	} {

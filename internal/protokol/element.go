@@ -15,6 +15,8 @@ type Element struct {
 	Obrys  Obrys
 	Wyglad json.RawMessage
 	Obraz  string // skrót pliku, który element pokazuje, pusty, gdy żadnego
+
+	Przypiecia Przypiecia // tylko strzałki
 }
 
 // Obrys to najmniejszy prostokąt, w którym mieści się cały element, w dziesiątych częściach jednostki.
@@ -43,7 +45,7 @@ func czytajElement(dane []byte) (Element, error) {
 	case "ksztalt":
 		element.Obrys, element.Wyglad, err = czytajKsztalt(dane)
 	case "strzalka":
-		element.Obrys, element.Wyglad, err = czytajStrzalke(dane)
+		element.Obrys, element.Wyglad, element.Przypiecia, err = czytajStrzalke(dane)
 	case "obraz":
 		element.Obrys, element.Wyglad, element.Obraz, err = czytajObraz(dane)
 	default:

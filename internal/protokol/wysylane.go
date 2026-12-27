@@ -15,6 +15,8 @@ type WyslanyElement struct {
 	Kolejnosc int64          `json:"kolejnosc"`
 	Wersja    int64          `json:"wersja"`
 	Wyglad    jsontext.Value `json:",embed"`
+
+	Przypiecia Przypiecia `json:"przypiecia,omitempty"`
 }
 
 // WyslanaZmiana ma element przy Dodaj i Zmien, a sam identyfikator przy Usun.
@@ -69,7 +71,7 @@ func KodujKawalek(k WyslanyKawalek) ([]byte, error) {
 	}{"kawalek", k})
 }
 
-// KodujZmiane przekazuje zapisane zmiany innej karty.
+// KodujZmiane przekazuje zapisane zmiany, których odbiorca nie zna. Wersja to ta, do której po nich zna całą tablicę.
 func KodujZmiane(wersja int64, zmiany []WyslanaZmiana) ([]byte, error) {
 	return json.Marshal(struct {
 		Typ    string          `json:"typ"`
