@@ -252,8 +252,8 @@ kawałek przychodzi od początku.
 
 **`zmiana`**: zapisana lista innej karty, a z niej tylko zmiany w kawałkach, na które patrzy odbiorca. Zmianę elementu dostają
 patrzący na jego stare i nowe kawałki. Element [przesunięty](#przesuwanie) i taki, który zmienił [kolejność](#kolejność),
-przychodzi jako `zmien`, w całości, bo kto patrzy tylko na nowe miejsce, jeszcze go nie zna. [Przywrócony](#przywracanie) element przychodzi jako `dodaj`, w całości i z dawną
-`kolejnosc`, więc może leżeć pod innymi.
+przychodzi jako `zmien`, w całości, bo kto patrzy tylko na nowe miejsce, jeszcze go nie zna. [Przywrócony](#przywracanie)
+element przychodzi jako `dodaj`, w całości i z dawną `kolejnosc`, więc może leżeć pod innymi.
 
 ```json
 {"typ": "zmiana", "wersja": 43, "zmiany": [
@@ -264,7 +264,8 @@ przychodzi jako `zmien`, w całości, bo kto patrzy tylko na nowe miejsce, jeszc
 
 **`potwierdzenie`**: lista autora jest w bazie. Autor nie dostaje jej jako `zmiana`. `kolejnosc` podaje miejsce
 elementów z listy, które po niej są na tablicy, więc po samym usuwaniu jest pusta. Przywracany element, którego w niej nie
-ma, nie wrócił, przesuwanego nie ma już na tablicy, a [cofnięcie kolejności](#kolejność) nie miało czego cofnąć. Całego pola brakuje tylko po ponownym wysłaniu tej samej listy.
+ma, nie wrócił, przesuwanego nie ma już na tablicy, a [cofnięcie kolejności](#kolejność) nie miało czego cofnąć. Całego pola
+brakuje tylko po ponownym wysłaniu tej samej listy.
 
 ```json
 {"typ": "potwierdzenie", "id": "0b0e7c5e-8f0a-4d0e-9a53-0d7f2f0c8a11", "wersja": 43,
@@ -386,8 +387,8 @@ Serwer pamięta dla każdej osoby i tablicy środek ostatniego widoku i przybli�
   z porcjami kawałków. Wiadomość liczy się przy każdej karcie osobno, do końca wysyłania.
 - Gdy elementy przywrócone jedną listą zajmują ponad 1 MB, serwer rozłącza inne karty, które na nie patrzą. Po powrocie karta
   dostaje je w porcjach kawałków.
-- Serwer zapisuje i rozsyła naraz najwyżej 2 listy, które coś przywracają, przesuwają lub zmieniają kolejność, na wszystkich tablicach razem.
-  Następne czekają na swoją kolej.
+- Serwer zapisuje i rozsyła naraz najwyżej 2 listy, które coś przywracają, przesuwają lub zmieniają kolejność, na wszystkich
+  tablicach razem. Następne czekają na swoją kolej.
 - Gdy na kartę czeka więcej niż 64 KB, przepadają jej `punkty`, `porzuc`, `laser`, `kursor`, `widok` i `puls`. Ponad 1 MB serwer ją rozłącza.
   Gdy limit przekracza osoba, traci tę swoją kartę, która najdłużej nie odebrała żadnej całej wiadomości. Gdy przekracza go serwer,
   taką kartę traci osoba, na którą czeka najwięcej bajtów. Kto wolno odbiera jedną porcję, nie traci więc przez ten limit
@@ -463,9 +464,8 @@ Przeglądarka wysyła listę zmian jako jedną [wiadomość](#rozmowa-na-żywo):
 - Wygląd elementów, które jedna lista przesuwa lub którym zmienia kolejność, zajmuje razem najwyżej 512 KB, bo serwer czyta
   go z bazy i rozsyła. Element przestawiany kilka razy liczy się za każdym razem. Większa lista też jest odrzucana w całości.
 
-Autora, kolejność, wersję i obrys elementu ustala serwer. Nowy element leży nad wszystkimi,
-a `zmien` nie rusza kolejności ani autora. Obrys każdego elementu, razem z grubością linii, musi leżeć w zakresie współrzędnych, inaczej cała
-lista jest odrzucana.
+Autora, kolejność, wersję i obrys elementu ustala serwer. Nowy element leży nad wszystkimi, a `zmien` nie rusza kolejności ani
+autora. Obrys każdego elementu, razem z grubością linii, musi leżeć w zakresie współrzędnych, inaczej cała lista jest odrzucana.
 
 ### Przesuwanie
 
