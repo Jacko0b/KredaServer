@@ -4,6 +4,7 @@ package magazyn
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"uuid"
 )
@@ -18,12 +19,26 @@ type Plik struct {
 	Bajty int64
 }
 
+const (
+	// Mały plik liczy się jak 4 KB, bo tyle zajmuje na dysku najmniejszy blok, a bez tego miliony małych plików nie
+	// przekroczyłyby limitu. Plik, który jest już na innej tablicy, nie zajmuje nowego miejsca.
+	doliczMiejsce = `
+		UPDATE miejsce_plikow SET bajty = bajty + max(?, 4096)
+		WHERE NOT EXISTS (SELECT 1 FROM pliki WHERE skrot = ?)`
+	zajeteMiejsce = "SELECT bajty FROM miejsce_plikow"
+)
+
 // DodajPlik zapisuje, że obraz jest na tablicy. Powtórzone nic nie zmienia.
 func (m *Magazyn) DodajPlik(ctx context.Context, tablica uuid.UUID, p Plik) error {
-	_, err := m.zapis.ExecContext(ctx,
-		"INSERT INTO pliki (skrot, tablica, typ, bajty) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
-		p.Skrot, tablica, p.Typ, p.Bajty)
-	return err
+	return wTransakcji(ctx, m.zapis, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, doliczMiejsce, p.Bajty, p.Skrot); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx,
+			"INSERT INTO pliki (skrot, tablica, typ, bajty) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
+			p.Skrot, tablica, p.Typ, p.Bajty)
+		return err
+	})
 }
 
 // TypPliku zwraca ErrBrak, gdy obrazu nie ma na tej tablicy, także wtedy, gdy jest na innej.
@@ -41,12 +56,10 @@ func (m *Magazyn) PlikPotrzebny(ctx context.Context, skrot string) (bool, error)
 	return potrzebny, err
 }
 
-// MiejscePlikow zwraca, ile bajtów zajmują razem wszystkie obrazy. Mały plik liczy się jak 4 KB, bo tyle zajmuje na dysku
-// najmniejszy blok, a bez tego miliony małych plików nie przekroczyłyby limitu.
+// MiejscePlikow zwraca, ile bajtów zajmują razem wszystkie obrazy.
 func (m *Magazyn) MiejscePlikow(ctx context.Context) (int64, error) {
 	var bajty int64
-	err := m.odczyt.QueryRowContext(ctx, `
-		SELECT coalesce(sum(miejsce), 0) FROM (SELECT max(bajty, 4096) AS miejsce FROM pliki GROUP BY skrot)`).Scan(&bajty)
+	err := m.odczyt.QueryRowContext(ctx, zajeteMiejsce).Scan(&bajty)
 	return bajty, err
 }
 

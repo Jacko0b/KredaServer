@@ -29,6 +29,19 @@ func TestZapisSzukaKawalkowPoIndeksie(t *testing.T) {
 	}
 }
 
+// Miejsce sprawdza każde wysyłanie obrazu, więc koszt nie może rosnąć z liczbą wpisów o plikach.
+func TestMiejscePlikowNiePrzegladaPlikow(t *testing.T) {
+	m := otworz(t, nowyFolder(t))
+	const jedynyWiersz = "SCAN miejsce_plikow"
+	if plan := planZapytania(t, m, zajeteMiejsce, 0); !slices.Equal(plan, []string{jedynyWiersz}) {
+		t.Errorf("odczyt: plan\n%s\na miał być tylko\n%s", strings.Join(plan, "\n"), jedynyWiersz)
+	}
+	const poKluczu = "SEARCH pliki USING PRIMARY KEY (skrot=?)"
+	if plan := planZapytania(t, m, doliczMiejsce, 2); !slices.Contains(plan, poKluczu) {
+		t.Errorf("doliczanie: plan\n%s\na miał zawierać\n%s", strings.Join(plan, "\n"), poKluczu)
+	}
+}
+
 func TestOdczytPorcjiNiczegoNieSortuje(t *testing.T) {
 	plan := planZapytania(t, otworz(t, nowyFolder(t)), wpisyPoKolei, 5)
 	for _, krok := range plan {

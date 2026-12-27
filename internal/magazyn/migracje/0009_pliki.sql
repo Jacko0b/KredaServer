@@ -7,3 +7,8 @@ CREATE TABLE pliki (
     bajty INTEGER NOT NULL,
     PRIMARY KEY (skrot, tablica)
 ) STRICT, WITHOUT ROWID;
+
+-- Jeden wiersz: ile bajtów zajmują razem wszystkie obrazy. Zmienia się w tej samej transakcji co pliki, bo sumowanie całej
+-- tabeli przy każdym wysyłaniu trwałoby tym dłużej, im więcej jest obrazów.
+CREATE TABLE miejsce_plikow (bajty INTEGER NOT NULL) STRICT;
+INSERT INTO miejsce_plikow (bajty) VALUES (0);
