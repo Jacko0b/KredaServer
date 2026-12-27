@@ -6,22 +6,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 )
 
-// Współrzędne i grubość są w dziesiątych częściach jednostki.
+// Współrzędne są w dziesiątych częściach jednostki.
 const (
 	// MaksWspolrzedna to granica tablicy, w każdą stronę od jej środka.
 	MaksWspolrzedna = 1_000_000_000
 
 	maksPrzesuniec = 5000
 	maksNacisk     = 1000
-	maksGrubosc    = 1000
-	maksKrycie     = 100
 )
-
-var wzorKoloru = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 // Wskaźniki odróżniają brak liczby od zera, które jest poprawną współrzędną.
 type linia struct {
@@ -32,9 +27,7 @@ type linia struct {
 
 type kreska struct {
 	linia
-	Kolor   string `json:"kolor"`
-	Grubosc int64  `json:"grubosc"`
-	Krycie  int64  `json:"krycie"`
+	styl
 }
 
 // czytajKreske zwraca wygląd złożony na nowo z odczytanych pól, więc nieznane pola nie trafiają do bazy.
@@ -43,7 +36,7 @@ func czytajKreske(dane []byte) (Obrys, json.RawMessage, error) {
 	if err := dekoduj(dane, &k); err != nil {
 		return Obrys{}, nil, err
 	}
-	if err := k.sprawdzStyl(); err != nil {
+	if err := k.sprawdz(); err != nil {
 		return Obrys{}, nil, err
 	}
 	obrys, err := k.obrys()
@@ -68,24 +61,9 @@ func czytajLaser(dane []byte) (Laser, error) {
 	return Laser{Obrys: obrys, Tresc: tresc}, err
 }
 
-func (k kreska) sprawdzStyl() error {
-	if !wzorKoloru.MatchString(k.Kolor) {
-		return errors.New("kolor musi mieć postać #rrggbb")
-	}
-	if err := wZakresie("grubość", k.Grubosc, 1, maksGrubosc); err != nil {
-		return err
-	}
-	return wZakresie("krycie", k.Krycie, 1, maksKrycie)
-}
-
-// obrys kreski jest szerszy od obrysu punktów, bo linia wystaje poza nie o połowę grubości.
 func (k kreska) obrys() (Obrys, error) {
 	o, err := k.linia.obrys()
-	if err != nil {
-		return Obrys{}, err
-	}
-	polowa := (k.Grubosc + 1) / 2
-	return Obrys{X0: o.X0 - polowa, Y0: o.Y0 - polowa, X1: o.X1 + polowa, Y1: o.Y1 + polowa}, nil
+	return k.zGruboscia(o), err
 }
 
 // obrys przechodzi po wszystkich punktach i przy okazji je sprawdza.

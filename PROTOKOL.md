@@ -529,6 +529,25 @@ Punkty prowadzą krzywą, a nie łamaną:
 
 Krzywa nie wychodzi poza prostokąt punktów, więc obrys liczy się z samych punktów.
 
+### Kształt
+
+Prostokąt albo koło: sam obrys, bez wypełnienia.
+
+```json
+{"id": "5c60f693-bef5-4e01-9d3b-a5e2f4c1b0d7", "rodzaj": "ksztalt", "figura": "prostokat",
+ "x": 1200, "y": -340, "szerokosc": 640, "wysokosc": 480, "kolor": "#000000", "grubosc": 30, "krycie": 100}
+```
+
+| Pole | Znaczenie | Zakres |
+|---|---|---|
+| `figura` | `prostokat` albo `kolo`. Koło o różnych bokach to elipsa wpisana w ten prostokąt. | |
+| `x`, `y` | lewy górny róg | jak w kresce |
+| `szerokosc`, `wysokosc` | zero daje kształt płaski, widoczny jako linia | 0–2 000 000 000, a prawy dolny róg jak `x` i `y` |
+| `kolor`, `grubosc`, `krycie` | wygląd linii, wszędzie tak samo grubej | jak w kresce |
+
+Położenie i rozmiar dotyczą środka linii, więc na zewnątrz wystaje połowa jej grubości. Gotowy kształt przychodzi do innych
+dopiero w `zmiana`: `punkty` i `porzuc` są tylko dla kresek.
+
 ### Obraz
 
 ```json
@@ -548,5 +567,5 @@ gdy ten plik jest na innej tablicy tej osoby.
 
 ### Wspólne dla wszystkich rodzajów
 
-Brak współrzędnej jest błędem i nie oznacza zera. Nieznane pola serwer pomija. Nieznany rodzaj, nieznana operacja
+Brak współrzędnej lub rozmiaru jest błędem i nie oznacza zera. Nieznane pola serwer pomija. Nieznany rodzaj, nieznana operacja
 i wartość spoza zakresu odrzucają całą listę, a błąd po polsku mówi, która zmiana i co jest w niej nie tak.

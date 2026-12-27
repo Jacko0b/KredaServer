@@ -36,6 +36,8 @@ func czytajElement(dane []byte) (Element, error) {
 	switch wspolne.Rodzaj {
 	case "kreska":
 		element.Obrys, element.Wyglad, err = czytajKreske(dane)
+	case "ksztalt":
+		element.Obrys, element.Wyglad, err = czytajKsztalt(dane)
 	case "obraz":
 		element.Obrys, element.Wyglad, element.Obraz, err = czytajObraz(dane)
 	default:
