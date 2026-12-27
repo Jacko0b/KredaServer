@@ -17,6 +17,7 @@ import (
 
 	"github.com/KredaWhiteboard/KredaServer/internal/konta"
 	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
+	"github.com/KredaWhiteboard/KredaServer/internal/obrazy"
 	"github.com/KredaWhiteboard/KredaServer/internal/pokoj"
 	"github.com/KredaWhiteboard/KredaServer/internal/serwer"
 )
@@ -41,7 +42,11 @@ func otworz(t *testing.T, folder string) (*magazyn.Magazyn, http.Handler) {
 		}
 	})
 	strona := fstest.MapFS{"index.html": {Data: []byte("strona")}}
-	h, err := serwer.Nowy(konta.Nowe(dane), pokoj.Nowe(dane), strona, []string{wlasnyAdres})
+	pliki, err := obrazy.Nowe(dane, filepath.Join(folder, "obrazy"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := serwer.Nowy(konta.Nowe(dane), pokoj.Nowe(dane), pliki, strona, []string{wlasnyAdres})
 	if err != nil {
 		t.Fatal(err)
 	}

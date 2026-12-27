@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"sync"
 	"syscall"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/KredaWhiteboard/KredaServer/internal/konta"
 	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
+	"github.com/KredaWhiteboard/KredaServer/internal/obrazy"
 	"github.com/KredaWhiteboard/KredaServer/internal/pokoj"
 	"github.com/KredaWhiteboard/KredaServer/internal/serwer"
 )
@@ -79,8 +81,12 @@ func uruchom(u ustawienia) error {
 	// Odroczone, więc baza zamyka się ostatnia: rozmowy i żądania do końca mogą z niej korzystać.
 	defer zamknijBaze(dane)
 
+	pliki, err := obrazy.Nowe(dane, filepath.Join(u.folderDanych, "obrazy"))
+	if err != nil {
+		return err
+	}
 	pokoje := pokoj.Nowe(dane)
-	srv, err := nowySerwerHTTP(u, dane, pokoje)
+	srv, err := nowySerwerHTTP(u, dane, pokoje, pliki)
 	if err != nil {
 		return err
 	}
@@ -97,8 +103,8 @@ func zamknijBaze(dane *magazyn.Magazyn) {
 }
 
 // nowySerwerHTTP składa serwisy w serwer, który jeszcze nie nasłuchuje.
-func nowySerwerHTTP(u ustawienia, dane *magazyn.Magazyn, pokoje *pokoj.Pokoje) (*http.Server, error) {
-	obsluga, err := serwer.Nowy(konta.Nowe(dane), pokoje, os.DirFS(u.folderStrony), u.adresy)
+func nowySerwerHTTP(u ustawienia, dane *magazyn.Magazyn, pokoje *pokoj.Pokoje, pliki *obrazy.Obrazy) (*http.Server, error) {
+	obsluga, err := serwer.Nowy(konta.Nowe(dane), pokoje, pliki, os.DirFS(u.folderStrony), u.adresy)
 	if err != nil {
 		return nil, err
 	}

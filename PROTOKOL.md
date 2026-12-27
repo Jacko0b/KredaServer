@@ -1,6 +1,6 @@
 # Protokół klient–serwer
 
-Konta, tablice i zaproszenia obsługuje HTTP, a rysowanie [rozmowa na żywo](#rozmowa-na-żywo) przez WebSocket.
+Konta, tablice, zaproszenia i pliki obrazów obsługuje HTTP, a rysowanie [rozmowa na żywo](#rozmowa-na-żywo) przez WebSocket.
 
 | Żądanie | Kto | Odpowiedź |
 |---|---|---|
@@ -14,6 +14,7 @@ Konta, tablice i zaproszenia obsługuje HTTP, a rysowanie [rozmowa na żywo](#ro
 | `GET /api/tablice/{id}` | członek | 200 i `{"nazwa", "rola", "nick", "ostatniWidok"}`. `nick` to pytająca osoba, zapisany tak samo jak w [`osoby`](#od-serwera), a `ostatniWidok` to [miejsce, w którym zostawiła tablicę](#ostatni-widok). |
 | `PATCH /api/tablice/{id}` | członek | [zmiana nazwy](#nazwa-tablicy) |
 | `GET /api/tablice/{id}/ws` | członek | [rozmowa na żywo](#rozmowa-na-żywo) przez WebSocket, a na zwykłe żądanie 426 |
+| `PUT`, `GET`, `HEAD /api/tablice/{id}/obrazy/{skrot}` | członek | [wysłanie i pobranie obrazu](#obrazy) |
 | `/api/tablice/{id}/zaproszenia`, `/api/tablice/{id}/czlonkowie` | właściciel | [zapraszanie i usuwanie osób](#zaproszenia-i-członkowie) |
 | `GET /api/…`, każdy inny adres | każdy | 404 |
 | `GET` każdego innego adresu | każdy | plik strony. Gdy go nie ma: `index.html` dla adresu bez kropki w ostatniej części, a 404 dla adresu z kropką. |
@@ -27,7 +28,7 @@ odpowiada 403.
 Identyfikator to UUID z kreskami (36 znaków), wielkość liter nie ma znaczenia.
 Błędy mają treść `text/plain` po polsku, a błąd po stronie serwera to 500. Wyjątkiem są odpowiedzi 404 i 405 na nieznany
 adres lub metodę, których treść pochodzi z biblioteki Go, oraz 422 z JSON-em przy zakładaniu konta i zmianie nazwy tablicy.
-Treść żądania to JSON, najwyżej 4 KB, a inna daje 400.
+Treść żądania to JSON, najwyżej 4 KB, a inna daje 400. Tylko [obraz](#obrazy) idzie jako same bajty pliku.
 
 ## Logowanie i sesja
 
@@ -97,6 +98,37 @@ wysyła części adresu po `#`, więc klucz trafia do serwera tylko w treści ż
 - Nazwa bez żadnego widocznego znaku liczy się jako pusta. Znaki sterujące, także nowa linia, są odrzucane.
 - Prawo do zmiany rozstrzyga się w chwili zapisu. Kto w trakcie żądania przestał być członkiem, dostaje 404, a komu skończyła
   się sesja, 401.
+
+## Obrazy
+
+Plik obrazu idzie przez HTTP, a na tablicy pokazuje go [element „obraz”](#obraz). `skrot` w adresie to SHA-256 treści pliku:
+64 cyfry szesnastkowe, małymi literami.
+
+**`PUT`** wysyła plik, a jego treść to same bajty. Nagłówka `Content-Type` serwer nie czyta, bo typ rozpoznaje po zawartości.
+
+| Odpowiedź | Kiedy |
+|---|---|
+| 204 | obraz jest na tej tablicy, także wtedy, gdy był na niej wcześniej |
+| 400 | skrót nie zgadza się z treścią albo treść nie dotarła w całości |
+| 404 | osoba nie jest członkiem albo straciła prawo, zanim obraz został dodany |
+| 413 | plik ma ponad 10 MB (10 485 760 bajtów) |
+| 415 | to nie jest PNG, JPEG, WebP ani GIF. SVG też nie jest przyjmowany. |
+| 422 | obraz ma ponad 50 milionów pikseli albo plik zawiera dane o miejscu zrobienia zdjęcia |
+| 429 | ta osoba wysyła już 4 obrazy naraz, licząc wszystkie tablice |
+| 507 | obrazy na serwerze zajęłyby razem ponad 5 GB. Liczą się też te, które właśnie przychodzą. Plik mniejszy niż 4 KB liczy się jak 4 KB. |
+
+- Najpierw serwer sprawdza prawo, zapowiedziany rozmiar (`Content-Length`), liczbę wysyłań i miejsce, a dopiero potem odbiera
+  treść. Bez `Content-Length` rezerwuje 10 MB. Po odmowie przed odebraniem treści zamyka połączenie, więc odpowiedź może nie
+  dotrzeć. Dlatego przeglądarka sama sprawdza rozmiar przed wysłaniem.
+- Dane o miejscu to wskazanie na dane GPS w EXIF pliku JPEG, PNG lub WebP oraz `GPSLatitude` w nieskompresowanym XMP.
+  Odrzucany jest cały plik, bo te dane ma usunąć przeglądarka, zanim policzy skrót.
+- Z obrazu serwer czyta tylko nagłówki i go nie rozpakowuje. Przyjęty plik może więc być dalej uszkodzony.
+- Każda odmowa ma powód po polsku, a z odrzuconego lub przerwanego wysyłania nic nie zostaje.
+
+**`GET`** oddaje te same bajty z właściwym `Content-Type`, a **`HEAD`** same nagłówki. Oba dotyczą obrazów tej tablicy: gdy obrazu
+na niej nie ma, odpowiedź to 404, także wtedy, gdy plik jest na innej. Kto chce użyć go na drugiej tablicy, wysyła go tam
+jeszcze raz, a na dysku i tak leży raz. Przeglądarka może obraz zapamiętać, ale przed każdym użyciem pyta serwer
+(`Cache-Control: private, no-cache` i `ETag`) i dostaje 304, jeśli nadal ma prawo.
 
 ## Strona
 
@@ -470,6 +502,25 @@ Punkty prowadzą krzywą, a nie łamaną:
 - Pierwsze przesunięcie `[0, 0, nacisk]` podaje nacisk punktu początkowego i nie jest osobnym punktem.
 
 Krzywa nie wychodzi poza prostokąt punktów, więc obrys liczy się z samych punktów.
+
+### Obraz
+
+```json
+{"id": "9c5b94b1-35ad-49bb-b118-8e8fc24abf80", "rodzaj": "obraz",
+ "skrot": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+ "x": 1200, "y": -340, "szerokosc": 6400, "wysokosc": 4800}
+```
+
+| Pole | Znaczenie | Zakres |
+|---|---|---|
+| `skrot` | plik do pokazania, ten sam co w [adresie obrazu](#obrazy) | |
+| `x`, `y` | lewy górny róg | jak w kresce |
+| `szerokosc`, `wysokosc` | rozmiar na tablicy w dziesiątych częściach jednostki, niezależny od liczby pikseli | 1–1 000 000 |
+
+Plik trzeba najpierw wysłać na tę samą tablicę. `dodaj` i `zmien` ze skrótem, którego na niej nie ma, odrzuca całą listę, nawet
+gdy ten plik jest na innej tablicy tej osoby.
+
+### Wspólne dla wszystkich rodzajów
 
 Brak współrzędnej jest błędem i nie oznacza zera. Nieznane pola serwer pomija. Nieznany rodzaj, nieznana operacja
 i wartość spoza zakresu odrzucają całą listę, a błąd po polsku mówi, która zmiana i co jest w niej nie tak.
