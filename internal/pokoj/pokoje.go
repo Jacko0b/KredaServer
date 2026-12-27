@@ -17,6 +17,7 @@ import (
 const (
 	czasPustegoPokoju = time.Minute
 	maksKart          = 20 // jednej osoby, na wszystkich tablicach razem
+	maksPozegnanOdmow = 20 // tylu odrzuconym kartom naraz serwer mówi, dlaczego ich nie wpuścił
 )
 
 // Pokoje pamięta otwarte tablice i osoby, które na nich są.
@@ -29,6 +30,7 @@ type Pokoje struct {
 	porzuc      context.CancelFunc
 	porcje      miejsca
 	zWygladem   miejsca
+	odmowy      miejsca
 	poczekalnia *poczekalnia
 
 	blokada sync.Mutex // chroni pola niżej
@@ -66,6 +68,7 @@ func Nowe(m *magazyn.Magazyn) *Pokoje {
 		porzuc:      porzuc,
 		porcje:      make(miejsca, maksPorcji),
 		zWygladem:   make(miejsca, maksZWygladem),
+		odmowy:      make(miejsca, maksPozegnanOdmow),
 		poczekalnia: nowaPoczekalnia(),
 		otwarte:     map[uuid.UUID]*otwarty{},
 		osoby:       map[int64]*osoba{},
@@ -88,20 +91,29 @@ func (p *Pokoje) Rozmawiaj(ctx context.Context, przepustka konta.Przepustka, pol
 	polaczenie.SetReadLimit(protokol.MaksRozmiar)
 	ctx, przerwij := context.WithCancelCause(ctx)
 	defer przerwij(nil)
-	context.AfterFunc(ctx, func() {
-		time.AfterFunc(czasPozegnania, func() { _ = polaczenie.siec.Close() }) // zwykle jest już zamknięte
-	})
 	pok, o, err := p.wejdz(przepustka)
 	if err != nil {
 		przerwij(err)
-		zegnaj(ctx, polaczenie.Conn)
+		p.odmow(ctx, polaczenie)
 		return
 	}
 	defer p.wyjdz(przepustka, pok)
 	defer sluchacz.Konczy() // przed wyjdz, bo po nim serwer może już zamknąć bazę
 	defer context.AfterFunc(p.koniec, func() { przerwij(errSerwerKonczy) })()
 
-	nowaKarta(ctx, przerwij, polaczenie.Conn, pok.pokoj, o).rozmawiaj(sluchacz)
+	nowaKarta(ctx, przerwij, polaczenie, pok.pokoj, o).rozmawiaj(sluchacz)
+}
+
+// odmow zamyka połączenie karty, której wejdz nie wpuścił. Takich kart nie liczy żaden limit osoby, a każda, która nie
+// odpowiada na pożegnanie, zajmuje pamięć przez czasPozegnania. Dlatego ponad maksPozegnanOdmow serwer zrywa połączenie
+// bez podania powodu.
+func (p *Pokoje) odmow(ctx context.Context, polaczenie Polaczenie) {
+	if !p.odmowy.zajmijWolne() {
+		_ = polaczenie.CloseNow()
+		return
+	}
+	defer p.odmowy.zwolnij()
+	zegnaj(ctx, polaczenie)
 }
 
 // Zamknij kończy wszystkie rozmowy i czeka, aż listy zmian, które serwer już odebrał, będą w bazie. Po końcu ctx
