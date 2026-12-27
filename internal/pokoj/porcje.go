@@ -27,6 +27,16 @@ func (m miejsca) zajmij(ctx context.Context) error {
 	}
 }
 
+// zajmijWolne nie czeka: zwraca false, gdy wszystkie miejsca są zajęte.
+func (m miejsca) zajmijWolne() bool {
+	select {
+	case m <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
 func (m miejsca) zwolnij() {
 	<-m
 }

@@ -27,11 +27,11 @@ const (
 )
 
 // Koniec ctx nie może przerywać samych operacji na połączeniu, bo biblioteka zerwałaby je bez podania powodu. Dlatego
-// dostają one context.WithoutCancel, a te, które się zablokują, kończy Rozmawiaj po czasPozegnania.
+// dostają one context.WithoutCancel, a te, które się zablokują, kończy zegnaj po czasPozegnania.
 type karta struct {
 	ctx        context.Context // trwa tak długo jak rozmowa
 	przerwij   context.CancelCauseFunc
-	polaczenie *websocket.Conn
+	polaczenie Polaczenie
 	pokoj      *pokoj
 	osoba      *osoba
 	kolejka    *kolejka
@@ -50,7 +50,7 @@ type karta struct {
 	kawalkiPodKursor []string
 }
 
-func nowaKarta(ctx context.Context, przerwij context.CancelCauseFunc, polaczenie *websocket.Conn, p *pokoj, o *osoba) *karta {
+func nowaKarta(ctx context.Context, przerwij context.CancelCauseFunc, polaczenie Polaczenie, p *pokoj, o *osoba) *karta {
 	return &karta{
 		ctx:             ctx,
 		przerwij:        przerwij,

@@ -345,6 +345,8 @@ Serwer pamięta dla każdej osoby i tablicy środek ostatniego widoku i przybli�
 - Wiadomość od przeglądarki ma najwyżej 64 KB.
 - Osoba wysyła najwyżej 100 wiadomości na sekundę i ma najwyżej 20 kart, razem na wszystkich tablicach. Rozłączenie i powrót nie
   zerują limitu wiadomości.
+- Karta ponad limit kart dostaje kod 1013, a gdy naraz odrzuconych jest więcej niż 20 na całym serwerze, połączenie zrywa się
+  bez kodu.
 - Na odebranie czeka najwyżej 1 MB wiadomości jednej karty, 3 MB wszystkich kart jednej osoby i 8 MB na całym serwerze, razem
   z porcjami kawałków. Wiadomość liczy się przy każdej karcie osobno, do końca wysyłania.
 - Gdy elementy przywrócone jedną listą zajmują ponad 1 MB, serwer rozłącza inne karty, które na nie patrzą. Po powrocie karta

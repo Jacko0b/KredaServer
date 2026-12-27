@@ -5,6 +5,7 @@ package pokoj
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/coder/websocket"
 )
@@ -30,8 +31,10 @@ var (
 )
 
 // zegnaj zamyka połączenie z kodem, który wynika z przyczyny końca ctx. Gdy połączenie zerwała przeglądarka, kod i tak
-// do niej nie dotrze.
-func zegnaj(ctx context.Context, polaczenie *websocket.Conn) {
+// do niej nie dotrze. Po czasPozegnania zrywa połączenie, co kończy też zablokowane na nim odczyty i zapisy.
+func zegnaj(ctx context.Context, polaczenie Polaczenie) {
+	zerwanie := time.AfterFunc(czasPozegnania, func() { _ = polaczenie.siec.Close() })
+	defer zerwanie.Stop() // inaczej trzymałoby w pamięci połączenie, które jest już zamknięte
 	powod := powodKonca(context.Cause(ctx))
 	_ = polaczenie.Close(powod.kod, powod.opis) // połączenie jest zamknięte także po błędzie
 }

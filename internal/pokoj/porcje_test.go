@@ -43,7 +43,7 @@ func nieodbierajaceKarty(t *testing.T, pok *pokoj, ile int) (o *osoba, rozlacz, 
 	koniec := make(chan struct{})
 	var grupa sync.WaitGroup
 	for range ile {
-		k := nowaKarta(ctx, przerwij, nil, pok, o)
+		k := nowaKarta(ctx, przerwij, Polaczenie{}, pok, o)
 		grupa.Go(k.wczytuj)
 		grupa.Go(func() {
 			<-koniec
@@ -144,7 +144,7 @@ func TestKartyCzekajaceNaZajetyPokojNieTrzymajaWspolnychMiejsc(t *testing.T) {
 	ctx, przerwij := context.WithCancelCause(t.Context())
 	var grupa sync.WaitGroup
 	for range maksPorcji {
-		k := nowaKarta(ctx, przerwij, nil, pok.pokoj, &osoba{porcje: make(miejsca, maksPorcjiOsoby)})
+		k := nowaKarta(ctx, przerwij, Polaczenie{}, pok.pokoj, &osoba{porcje: make(miejsca, maksPorcjiOsoby)})
 		grupa.Go(k.wczytuj)
 		k.poprosOPorcje()
 		czekajNa(t, "karta zajmuje miejsce swojej osoby", func() bool { return len(k.osoba.porcje) == 1 })
@@ -177,7 +177,7 @@ func TestZnikajaceKartyNieZatrzymujaPokoju(t *testing.T) {
 					return
 				}
 				ctx, przerwij := context.WithCancelCause(t.Context())
-				k := nowaKarta(ctx, przerwij, nil, pok.pokoj, o)
+				k := nowaKarta(ctx, przerwij, Polaczenie{}, pok.pokoj, o)
 				var wczytywanie sync.WaitGroup
 				wczytywanie.Go(k.wczytuj)
 				wczytywanie.Go(k.wysylaj)

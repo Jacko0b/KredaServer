@@ -80,3 +80,32 @@ func TestMilczacaPrzegladarkaTraciPolaczenieWCiaguSekundy(t *testing.T) {
 		t.Error("po sekundzie od utraty prawa rozmowa nadal trwa")
 	}
 }
+
+func TestNadmiarOdrzuconychKartNieCzekaNaPozegnanie(t *testing.T) {
+	t.Parallel()
+	p, przepustka := nowePokoje(t)
+	for range maksPozegnanOdmow {
+		p.odmowy <- struct{}{} // tyle odrzuconych kart jeszcze nie odpowiedziało
+	}
+	odrzucona := polacz(t, p, konta.Przepustka{})
+	select {
+	case <-odrzucona.koniec: // przeglądarka nic nie czyta, więc na pożegnanie by nie odpowiedziała
+	case <-time.After(czasPozegnania / 2):
+		t.Error("karta ponad limit pożegnań nadal zajmuje połączenie")
+	}
+	if kod := odrzucona.kodZamkniecia(); kod != -1 {
+		t.Errorf("karta ponad limit pożegnań: kod %d", kod)
+	}
+
+	wpuszczona := polacz(t, p, przepustka)
+	wpuszczona.odbierz("osoby")
+	wpuszczona.zabierz(nil)
+	if kod := wpuszczona.kodZamkniecia(); kod != websocket.StatusPolicyViolation {
+		t.Errorf("wpuszczona karta przy pełnym limicie odmów: kod %d", kod)
+	}
+
+	p.odmowy.zwolnij()
+	if kod := polacz(t, p, konta.Przepustka{}).kodZamkniecia(); kod != websocket.StatusPolicyViolation {
+		t.Errorf("odrzucona karta, dla której jest miejsce: kod %d", kod)
+	}
+}
