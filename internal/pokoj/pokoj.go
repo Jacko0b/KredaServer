@@ -87,7 +87,7 @@ func (p *pokoj) zapisz(autor *karta, lista protokol.ListaZmian) {
 		})
 		<-ogloszony // do tego czasu elementy odczytane z bazy są w pamięci
 	case errors.Is(err, magazyn.ErrBrakElementu), errors.Is(err, magazyn.ErrElementIstnieje),
-		errors.Is(err, magazyn.ErrPozaTablica), errors.Is(err, magazyn.ErrZaDuzaLista):
+		errors.Is(err, magazyn.ErrPozaTablica), errors.Is(err, magazyn.ErrZaDuzaLista), errors.Is(err, magazyn.ErrBrakObrazu):
 		autor.odrzuc(lista.ID, err)
 	default:
 		autor.zawiedz("zapis listy zmian", err)
@@ -105,6 +105,7 @@ func doZapisu(tablica uuid.UUID, autor int64, lista protokol.ListaZmian) magazyn
 				Rodzaj: z.Element.Rodzaj,
 				Obrys:  magazyn.Obrys(z.Element.Obrys),
 				Wyglad: z.Element.Wyglad,
+				Obraz:  z.Element.Obraz,
 			},
 		})
 	}

@@ -14,6 +14,7 @@ type Element struct {
 	Rodzaj string
 	Obrys  Obrys
 	Wyglad json.RawMessage
+	Obraz  string // skrót pliku, który element pokazuje, pusty, gdy żadnego
 }
 
 // Obrys to najmniejszy prostokąt, w którym mieści się cały element, w dziesiątych częściach jednostki.
@@ -35,6 +36,8 @@ func czytajElement(dane []byte) (Element, error) {
 	switch wspolne.Rodzaj {
 	case "kreska":
 		element.Obrys, element.Wyglad, err = czytajKreske(dane)
+	case "obraz":
+		element.Obrys, element.Wyglad, element.Obraz, err = czytajObraz(dane)
 	default:
 		err = errors.New("nieznany rodzaj elementu")
 	}

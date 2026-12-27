@@ -57,6 +57,7 @@ type Element struct {
 	Autor     int64 // numer konta
 	Wersja    int64 // wersja tablicy po ostatniej zmianie elementu
 	Wyglad    json.RawMessage
+	Obraz     string // skrót pliku, który element pokazuje, pusty, gdy żadnego. Liczy się tylko przy zapisie.
 }
 
 // Operacja mówi, co zrobić z elementem.
@@ -163,6 +164,9 @@ func (z *zapisListy) wykonaj(ctx context.Context, zmiana Zmiana) error {
 }
 
 func (z *zapisListy) dodaj(ctx context.Context, e Element) error {
+	if err := z.sprawdzObraz(ctx, e); err != nil {
+		return err
+	}
 	kolejnosc, err := z.zmienWiersz(ctx, ErrElementIstnieje, `
 		INSERT INTO elementy (tablica, id, rodzaj, x0, y0, x1, y1, autor, wersja, wyglad, kolejnosc)
 		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
@@ -177,6 +181,9 @@ func (z *zapisListy) dodaj(ctx context.Context, e Element) error {
 }
 
 func (z *zapisListy) zmien(ctx context.Context, e Element) error {
+	if err := z.sprawdzObraz(ctx, e); err != nil {
+		return err
+	}
 	kolejnosc, err := z.zmienWiersz(ctx, ErrBrakElementu, `
 		UPDATE elementy SET rodzaj = ?, x0 = ?, y0 = ?, x1 = ?, y1 = ?, wersja = ?, wyglad = ?
 		WHERE tablica = ? AND id = ?`+nieUsuniety,
