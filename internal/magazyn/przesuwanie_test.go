@@ -109,6 +109,8 @@ func TestPrzesuniecieZapisujeSieWCalosciAlboWcale(t *testing.T) {
 	zapiszListy(t, m, listaOsoby(id, 1, dodania(ciezkie...)...))
 	zapiszListy(t, m, listaOsoby(id, 1, dodania(rozlegle...)...))
 	const maks = MaksWspolrzedna
+	zaGranica := kreskaO(1)
+	zaGranica.Obrys.X1 = maks + 1
 
 	for nazwa, p := range map[string]struct {
 		zmiany []Zmiana
@@ -119,6 +121,7 @@ func TestPrzesuniecieZapisujeSieWCalosciAlboWcale(t *testing.T) {
 		"za dużo bajtów":         {przesuniecia(Punkt{X: 400, Y: 400}, ciezkie...), ErrZaDuzaLista},
 		"za dużo wpisów":         {przesuniecia(Punkt{X: 8 * bokKawalka}, rozlegle...), ErrZaDuzaLista},
 		"obrys tuż przy granicy": {przesuniecia(Punkt{X: maks - 20, Y: 20 - maks}, zwykle[0]), nil},
+		"dodany za granicą":      {dodania(zaGranica), ErrPozaTablica},
 		"ostatni za granicą":     {append(przesuniecia(Punkt{X: 400}, zwykle[1:]...), przesuniecia(Punkt{Y: maks - 19}, zwykle[0])...), ErrPozaTablica},
 	} {
 		przed := wszystkieElementy(t, m)

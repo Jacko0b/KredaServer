@@ -101,8 +101,8 @@ func (p *pokoj) oglosZapis(autor *karta, lista protokol.ListaZmian, zapis magazy
 	}
 }
 
-// kolejnoscElementow podaje miejsce dodanych, zmienionych, przesuniętych i przywróconych elementów. Lista wysłana ponownie nie ma
-// skutków i dostaje nil.
+// kolejnoscElementow podaje miejsce dodanych, zmienionych, przesuniętych i przywróconych elementów. Lista wysłana ponownie
+// nie ma skutków i dostaje nil.
 func kolejnoscElementow(lista protokol.ListaZmian, zapis magazyn.Zapis) map[uuid.UUID]int64 {
 	if zapis.Skutki == nil {
 		return nil

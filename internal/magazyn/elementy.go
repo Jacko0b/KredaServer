@@ -43,7 +43,7 @@ const nieUsuniety = `
 var (
 	ErrBrakElementu    = errors.New("nie ma takiego elementu")
 	ErrElementIstnieje = errors.New("element o tym identyfikatorze już jest")
-	ErrPozaTablica     = errors.New("element wyszedłby poza granicę tablicy")
+	ErrPozaTablica     = errors.New("element wychodzi poza granicę tablicy")
 	ErrZaDuzaLista     = fmt.Errorf("lista zmienia więcej niż %d wpisów elementów w kawałkach albo przesuwa ponad %d KB elementów",
 		maksWpisow, maksPrzesunietych>>10)
 )
@@ -208,9 +208,6 @@ func (z *zapisListy) przesun(ctx context.Context, id uuid.UUID, miejsce Punkt) e
 	if err != nil {
 		return err
 	}
-	if !e.Obrys.naTablicy() {
-		return ErrPozaTablica
-	}
 	z.bajtyPrzesunietych += len(e.Wyglad)
 	stare, err := z.zabierzZKawalkow(ctx, id)
 	if err != nil {
@@ -304,7 +301,11 @@ func odczytajNazweKawalka(wiersz *sql.Rows) (nazwa string, err error) {
 }
 
 // wstawDoKawalkow zamienia też ślad na zwykły wpis, gdy element wraca do kawałka. Wstawione wpisy dolicza do kosztu listy.
+// Przechodzi tędy każdy element, który ma być na tablicy, więc granica jest ta sama dla wszystkich operacji.
 func (z *zapisListy) wstawDoKawalkow(ctx context.Context, e Element) error {
+	if !e.Obrys.naTablicy() {
+		return ErrPozaTablica
+	}
 	kawalki, err := json.Marshal(e.Obrys.Kawalki())
 	if err != nil {
 		return err

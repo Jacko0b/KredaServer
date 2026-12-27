@@ -349,8 +349,8 @@ Serwer pamięta dla każdej osoby i tablicy środek ostatniego widoku i przybli�
   z porcjami kawałków. Wiadomość liczy się przy każdej karcie osobno, do końca wysyłania.
 - Gdy elementy przywrócone jedną listą zajmują ponad 1 MB, serwer rozłącza inne karty, które na nie patrzą. Po powrocie karta
   dostaje je w porcjach kawałków.
-- Serwer zapisuje i rozsyła naraz najwyżej 2 listy, które coś przywracają lub przesuwają, na wszystkich tablicach razem. Następne czekają na
-  swoją kolej.
+- Serwer zapisuje i rozsyła naraz najwyżej 2 listy, które coś przywracają lub przesuwają, na wszystkich tablicach razem.
+  Następne czekają na swoją kolej.
 - Gdy na kartę czeka więcej niż 64 KB, przepadają jej `punkty`, `porzuc`, `laser`, `kursor`, `widok` i `puls`. Ponad 1 MB serwer ją rozłącza.
   Gdy limit przekracza osoba, traci tę swoją kartę, która najdłużej nie odebrała żadnej całej wiadomości. Gdy przekracza go serwer,
   taką kartę traci osoba, na którą czeka najwięcej bajtów. Kto wolno odbiera jedną porcję, nie traci więc przez ten limit
@@ -417,15 +417,16 @@ Przeglądarka wysyła listę zmian jako jedną [wiadomość](#rozmowa-na-żywo):
 - Każda zapisana lista zwiększa wersję tablicy o 1.
 - Lista może zmienić najwyżej 4096 wpisów elementów w
   [kawałkach](https://github.com/Jacko0b/KredaEnvironment/blob/rozwoj/docs/dane.md#kawałki-i-różnice). `dodaj` liczy kawałki,
-  w których element będzie, `usun` te, w których był, a `zmien` i `przesun` stare i nowe. Usunięcie, przywrócenie i przesunięcie, które nic nie robi,
-  liczy się jak jeden. Element
+  w których element będzie, `usun` te, w których był, a `zmien` i `przesun` stare i nowe. Usunięcie, przywrócenie
+  i przesunięcie, które nic nie robi, liczy się jak jeden. Element
   w więcej niż 64 kawałkach liczy się jak w jednym, a zmieniany kilka razy liczy się za każdym razem. Większa lista jest
   odrzucana w całości, więc trzeba ją podzielić.
 - Wygląd elementów przesuwanych jedną listą zajmuje razem najwyżej 512 KB, bo serwer czyta go z bazy i rozsyła. Element
   przesuwany kilka razy liczy się za każdym razem. Większa lista też jest odrzucana w całości.
 
 Autora, kolejność, wersję i obrys elementu ustala serwer. Element dodany później leży wyżej, a zmiana nie rusza
-kolejności ani autora.
+kolejności ani autora. Obrys każdego elementu, razem z grubością linii, musi leżeć w zakresie współrzędnych, inaczej cała
+lista jest odrzucana.
 
 ### Przesuwanie
 
@@ -436,9 +437,8 @@ kolejności ani autora.
 - `x` i `y` to nowe miejsce punktu początkowego elementu, a nie odcinek. Dlatego z dwóch przesunięć naraz
   [wygrywa późniejsze](https://github.com/Jacko0b/KredaEnvironment/blob/rozwoj/docs/decyzje.md), zamiast się sumować.
 - Zmienia się tylko położenie. Wygląd, kolejność i autor zostają.
-- Jedno przesunięcie zajmuje około 91 bajtów, więc w wiadomości mieści się ich około 700, choćby kreski były długie. Całych kresek
-  w `zmien` mieści się od 80 do 190.
-- Gdy obrys któregoś elementu wyszedłby poza zakres współrzędnych, cała lista jest odrzucana.
+- Jedno przesunięcie zajmuje około 91 bajtów, więc w wiadomości mieści się ich około 700, choćby kreski były długie. Całych
+  kresek w `zmien` mieści się od 80 do 190.
 
 ### Przywracanie
 
