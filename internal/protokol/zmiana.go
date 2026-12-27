@@ -15,18 +15,22 @@ type Operacja string
 
 // Wszystkie operacje.
 const (
-	Dodaj   Operacja = "dodaj"
-	Zmien   Operacja = "zmien"
-	Przesun Operacja = "przesun"
-	Usun    Operacja = "usun"
+	Dodaj           Operacja = "dodaj"
+	Zmien           Operacja = "zmien"
+	Przesun         Operacja = "przesun"
+	NaWierzch       Operacja = "naWierzch"
+	PodSpod         Operacja = "podSpod"
+	CofnijKolejnosc Operacja = "cofnijKolejnosc"
+	Usun            Operacja = "usun"
 )
 
-// Zmiana to jedna operacja na jednym elemencie. Przy Usun, Przesun i przy Dodaj, które przywraca usunięty element, element
-// ma tylko identyfikator.
+// Zmiana to jedna operacja na jednym elemencie. Cały element mają tylko Zmien i Dodaj, a przy pozostałych i przy Dodaj,
+// które przywraca usunięty, ma on sam identyfikator.
 type Zmiana struct {
 	Operacja Operacja
 	Element  Element
-	Miejsce  Punkt // tylko przy Przesun: nowe miejsce punktu początkowego elementu
+	Miejsce  Punkt     // tylko przy Przesun: nowe miejsce punktu początkowego elementu
+	Lista    uuid.UUID // tylko przy CofnijKolejnosc: lista, sprzed której element odzyskuje kolejność
 }
 
 // Punkt to miejsce na tablicy.
@@ -38,11 +42,11 @@ type ListaZmian struct {
 	Zmiany []Zmiana
 }
 
-// CzytaWyglad mówi, czy lista przywraca albo przesuwa choć jeden element. Jego wygląd zna tylko baza, więc krótka lista
-// może oznaczać dużo danych.
+// CzytaWyglad mówi, czy po zapisie zostaje na tablicy choć jeden element, który lista podaje samym identyfikatorem. Jego
+// wygląd zna tylko baza, więc krótka lista może oznaczać dużo danych.
 func (l ListaZmian) CzytaWyglad() bool {
 	return slices.ContainsFunc(l.Zmiany, func(z Zmiana) bool {
-		return z.Operacja == Przesun || z.Operacja == Dodaj && z.Element.Rodzaj == ""
+		return z.Operacja != Usun && z.Element.Rodzaj == ""
 	})
 }
 
@@ -80,13 +84,14 @@ func czytajJednaZmiane(dane []byte) (Zmiana, error) {
 		Element  json.RawMessage `json:"element"`
 		X        *int64          `json:"x"`
 		Y        *int64          `json:"y"`
+		Lista    string          `json:"lista"`
 	}
 	if err := dekoduj(dane, &surowa); err != nil {
 		return Zmiana{}, err
 	}
 	przywraca := surowa.Operacja == Dodaj && surowa.Element == nil
 	switch {
-	case surowa.Operacja == Usun, przywraca:
+	case surowa.Operacja == Usun, surowa.Operacja == NaWierzch, surowa.Operacja == PodSpod, przywraca:
 		id, err := czytajID(surowa.ID)
 		return Zmiana{Operacja: surowa.Operacja, Element: Element{ID: id}}, err
 	case surowa.Operacja == Przesun:
@@ -96,6 +101,16 @@ func czytajJednaZmiane(dane []byte) (Zmiana, error) {
 		}
 		miejsce, err := czytajPunkt(surowa.X, surowa.Y)
 		return Zmiana{Operacja: Przesun, Element: Element{ID: id}, Miejsce: miejsce}, err
+	case surowa.Operacja == CofnijKolejnosc:
+		id, err := czytajID(surowa.ID)
+		if err != nil {
+			return Zmiana{}, err
+		}
+		lista, err := czytajID(surowa.Lista)
+		if err != nil {
+			return Zmiana{}, fmt.Errorf("cofana lista: %w", err)
+		}
+		return Zmiana{Operacja: CofnijKolejnosc, Element: Element{ID: id}, Lista: lista}, nil
 	case surowa.Operacja == Dodaj, surowa.Operacja == Zmien:
 		if surowa.Element == nil {
 			return Zmiana{}, errors.New("brakuje elementu")

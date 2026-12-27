@@ -251,8 +251,8 @@ kawałek przychodzi od początku.
 ```
 
 **`zmiana`**: zapisana lista innej karty, a z niej tylko zmiany w kawałkach, na które patrzy odbiorca. Zmianę elementu dostają
-patrzący na jego stare i nowe kawałki. [Przesunięty](#przesuwanie) element przychodzi jako `zmien`, w całości, bo kto patrzy
-tylko na nowe miejsce, jeszcze go nie zna. [Przywrócony](#przywracanie) element przychodzi jako `dodaj`, w całości i z dawną
+patrzący na jego stare i nowe kawałki. Element [przesunięty](#przesuwanie) i taki, który zmienił [kolejność](#kolejność),
+przychodzi jako `zmien`, w całości, bo kto patrzy tylko na nowe miejsce, jeszcze go nie zna. [Przywrócony](#przywracanie) element przychodzi jako `dodaj`, w całości i z dawną
 `kolejnosc`, więc może leżeć pod innymi.
 
 ```json
@@ -262,9 +262,9 @@ tylko na nowe miejsce, jeszcze go nie zna. [Przywrócony](#przywracanie) element
   {"operacja": "usun", "id": "7f1f3a52-3c0e-4b3f-8d57-52f5f0a3c9de"}]}
 ```
 
-**`potwierdzenie`**: lista autora jest w bazie. Autor nie dostaje jej jako `zmiana`. `kolejnosc` podaje miejsce dodanych,
-zmienionych, przesuniętych i przywróconych elementów, więc po samym usuwaniu jest pusta. Przywracany element, którego w niej nie
-ma, nie wrócił, a przesuwanego nie ma już na tablicy. Całego pola brakuje tylko po ponownym wysłaniu tej samej listy.
+**`potwierdzenie`**: lista autora jest w bazie. Autor nie dostaje jej jako `zmiana`. `kolejnosc` podaje miejsce
+elementów z listy, które po niej są na tablicy, więc po samym usuwaniu jest pusta. Przywracany element, którego w niej nie
+ma, nie wrócił, przesuwanego nie ma już na tablicy, a [cofnięcie kolejności](#kolejność) nie miało czego cofnąć. Całego pola brakuje tylko po ponownym wysłaniu tej samej listy.
 
 ```json
 {"typ": "potwierdzenie", "id": "0b0e7c5e-8f0a-4d0e-9a53-0d7f2f0c8a11", "wersja": 43,
@@ -386,7 +386,7 @@ Serwer pamięta dla każdej osoby i tablicy środek ostatniego widoku i przybli�
   z porcjami kawałków. Wiadomość liczy się przy każdej karcie osobno, do końca wysyłania.
 - Gdy elementy przywrócone jedną listą zajmują ponad 1 MB, serwer rozłącza inne karty, które na nie patrzą. Po powrocie karta
   dostaje je w porcjach kawałków.
-- Serwer zapisuje i rozsyła naraz najwyżej 2 listy, które coś przywracają lub przesuwają, na wszystkich tablicach razem.
+- Serwer zapisuje i rozsyła naraz najwyżej 2 listy, które coś przywracają, przesuwają lub zmieniają kolejność, na wszystkich tablicach razem.
   Następne czekają na swoją kolej.
 - Gdy na kartę czeka więcej niż 64 KB, przepadają jej `punkty`, `porzuc`, `laser`, `kursor`, `widok` i `puls`. Ponad 1 MB serwer ją rozłącza.
   Gdy limit przekracza osoba, traci tę swoją kartę, która najdłużej nie odebrała żadnej całej wiadomości. Gdy przekracza go serwer,
@@ -447,22 +447,24 @@ Przeglądarka wysyła listę zmian jako jedną [wiadomość](#rozmowa-na-żywo):
 - `id` listy i elementów to UUID nadany przez przeglądarkę. Zapisaną listę można wysłać ponownie z tym samym `id`:
   niczego to nie zmienia, a wynik jest ten sam. Nowa lista potrzebuje nowego `id`.
 - `dodaj` i `zmien` mają cały element. `zmien` zastępuje poprzedni wygląd i położenie. `usun` ma tylko `id` elementu,
-  tak samo jak `dodaj`, które [przywraca](#przywracanie) usunięty. `przesun` ma `id` i [nowe miejsce](#przesuwanie).
+  tak samo jak `dodaj`, które [przywraca](#przywracanie) usunięty. `przesun` ma `id` i [nowe miejsce](#przesuwanie),
+  a [zmiany kolejności](#kolejność) samo `id` albo `id` i cofaną listę.
 - Zmiana elementu, którego na tej tablicy nie ma, oraz dodanie całego elementu o `id`, które już jest albo zostało usunięte
-  w ostatnich 7 dniach, odrzuca całą listę. Usunięcie
-  i przesunięcie elementu, którego nie ma, niczego nie robi i nie przeszkadza reszcie listy, bo ktoś mógł go właśnie usunąć.
+  w ostatnich 7 dniach, odrzuca całą listę. Usunięcie,
+  przesunięcie i zmiana kolejności elementu, którego nie ma, niczego nie robi i nie przeszkadza reszcie listy, bo ktoś mógł go
+  właśnie usunąć.
 - Każda zapisana lista zwiększa wersję tablicy o 1.
 - Lista może zmienić najwyżej 4096 wpisów elementów w
   [kawałkach](https://github.com/Jacko0b/KredaEnvironment/blob/rozwoj/docs/dane.md#kawałki-i-różnice). `dodaj` liczy kawałki,
-  w których element będzie, `usun` te, w których był, a `zmien` i `przesun` stare i nowe. Usunięcie, przywrócenie
-  i przesunięcie, które nic nie robi, liczy się jak jeden. Element
+  w których element będzie, `usun` te, w których był, a `zmien`, `przesun` i zmiany kolejności stare i nowe,
+  więc przy zmianie kolejności każdy kawałek dwa razy. Operacja, która nic nie robi, liczy się jak jeden. Element
   w więcej niż 64 kawałkach liczy się jak w jednym, a zmieniany kilka razy liczy się za każdym razem. Większa lista jest
   odrzucana w całości, więc trzeba ją podzielić.
-- Wygląd elementów przesuwanych jedną listą zajmuje razem najwyżej 512 KB, bo serwer czyta go z bazy i rozsyła. Element
-  przesuwany kilka razy liczy się za każdym razem. Większa lista też jest odrzucana w całości.
+- Wygląd elementów, które jedna lista przesuwa lub którym zmienia kolejność, zajmuje razem najwyżej 512 KB, bo serwer czyta
+  go z bazy i rozsyła. Element przestawiany kilka razy liczy się za każdym razem. Większa lista też jest odrzucana w całości.
 
-Autora, kolejność, wersję i obrys elementu ustala serwer. Element dodany później leży wyżej, a zmiana nie rusza
-kolejności ani autora. Obrys każdego elementu, razem z grubością linii, musi leżeć w zakresie współrzędnych, inaczej cała
+Autora, kolejność, wersję i obrys elementu ustala serwer. Nowy element leży nad wszystkimi,
+a `zmien` nie rusza kolejności ani autora. Obrys każdego elementu, razem z grubością linii, musi leżeć w zakresie współrzędnych, inaczej cała
 lista jest odrzucana.
 
 ### Przesuwanie
@@ -476,6 +478,27 @@ lista jest odrzucana.
 - Zmienia się tylko położenie. Wygląd, kolejność i autor zostają.
 - Jedno przesunięcie zajmuje około 91 bajtów, więc w wiadomości mieści się ich około 700, choćby kreski były długie. Całych
   kresek w `zmien` mieści się od 80 do 190.
+
+### Kolejność
+
+```json
+{"operacja": "naWierzch", "id": "1b4e28ba-2fa1-41d2-883f-0016d3cca427"}
+{"operacja": "podSpod", "id": "1b4e28ba-2fa1-41d2-883f-0016d3cca427"}
+{"operacja": "cofnijKolejnosc", "id": "1b4e28ba-2fa1-41d2-883f-0016d3cca427", "lista": "0b0e7c5e-8f0a-4d0e-9a53-0d7f2f0c8a11"}
+```
+
+- `naWierzch` kładzie element nad wszystkimi na tablicy, a `podSpod` pod wszystkimi. Miejsce wybiera serwer. Kilka
+  elementów zachowa wzajemną kolejność, gdy `naWierzch` podaje je od najniższego, a `podSpod` od najwyższego.
+- `cofnijKolejnosc` oddaje elementowi miejsce sprzed listy `lista`, w której ktokolwiek zmienił mu kolejność na tej tablicy.
+  Sama też jest zmianą kolejności, więc ponowienie to cofnięcie listy z cofnięciem. Listę podaje się zamiast numeru miejsca,
+  bo bez połączenia przeglądarka go jeszcze nie zna.
+- Serwer pamięta dawne miejsca przez 7 dni. Potem, a także gdy podana lista nie ruszała kolejności tego elementu,
+  `cofnijKolejnosc` nic nie robi i nie przeszkadza reszcie listy.
+- Raz nadanego miejsca nie dostanie żaden inny element, więc `kolejnosc` nigdy się nie powtarza na jednej tablicy, także po
+  cofnięciu. Pod spodem jest ujemna.
+- Zmienia się tylko kolejność. Położenie, wygląd i autor zostają.
+- W wiadomości mieści się około 900 operacji `naWierzch` albo `podSpod` i około 500 `cofnijKolejnosc`. Pozostałe limity są te
+  same co przy [każdej liście](#elementy-i-zmiany).
 
 ### Przywracanie
 

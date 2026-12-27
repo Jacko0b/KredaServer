@@ -1,15 +1,16 @@
-// Sprzątanie śladów po elementach i usuniętych elementów, które są starsze niż czasSladow. Kasuje porcjami, w transakcji
-// zapisującego.
+// Sprzątanie śladów po elementach, usuniętych elementów i dawnych kolejności, które są starsze niż czasSladow. Kasuje
+// porcjami, w transakcji zapisującego.
 
 package magazyn
 
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"time"
 )
 
-// czasSladow to czas, przez który pamiętamy ślady odejść i usunięte elementy.
+// czasSladow to czas, przez który pamiętamy ślady odejść, usunięte elementy i dawne kolejności.
 const czasSladow = 7 * 24 * time.Hour
 
 // Bez INDEXED BY SQLite wybiera klucz główny i przegląda wszystkie wpisy całej bazy.
@@ -35,7 +36,29 @@ const (
 			SELECT e.rowid FROM (` + porcjaUsunietych + `) AS dawne
 			CROSS JOIN elementy AS e ON e.tablica = dawne.tablica AND e.id = dawne.element)`
 	skasujUsuniete = "DELETE FROM usuniete WHERE (tablica, element) IN (" + porcjaUsunietych + ")"
+
+	skasujKolejnosci = `
+		DELETE FROM dawne_kolejnosci WHERE (tablica, lista, element) IN (
+			SELECT tablica, lista, element FROM dawne_kolejnosci INDEXED BY dawne_kolejnosci_kiedy
+			WHERE kiedy < ? ORDER BY kiedy LIMIT ?)`
 )
+
+// posprzataj kasuje najwyżej maksWpisow najstarszych wpisów każdego rodzaju i zwraca liczbę wszystkich skasowanych.
+func posprzataj(ctx context.Context, tx *sql.Tx, teraz time.Time) (int, error) {
+	slady, err := usunStareSlady(ctx, tx, teraz)
+	if err != nil {
+		return 0, fmt.Errorf("stare ślady: %w", err)
+	}
+	usuniete, err := skasujDawnoUsuniete(ctx, tx, teraz)
+	if err != nil {
+		return 0, fmt.Errorf("dawno usunięte elementy: %w", err)
+	}
+	kolejnosci, err := ileZmienionych(tx.ExecContext(ctx, skasujKolejnosci, teraz.Add(-czasSladow).Unix(), maksWpisow))
+	if err != nil {
+		return 0, fmt.Errorf("dawne kolejności: %w", err)
+	}
+	return slady + usuniete + kolejnosci, nil
+}
 
 // usunStareSlady kasuje najwyżej maksWpisow najstarszych śladów starszych niż czasSladow i zapamiętuje, od której wersji
 // różnice są nadal pełne. Zwraca liczbę skasowanych, a resztę zostawia następnym transakcjom.

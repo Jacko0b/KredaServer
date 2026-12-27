@@ -101,7 +101,7 @@ func (p *pokoj) oglosZapis(autor *karta, lista protokol.ListaZmian, zapis magazy
 	}
 }
 
-// kolejnoscElementow podaje miejsce dodanych, zmienionych, przesuniętych i przywróconych elementów. Lista wysłana ponownie
+// kolejnoscElementow podaje miejsce elementów, które po zapisie są na tablicy. Lista wysłana ponownie
 // nie ma skutków i dostaje nil.
 func kolejnoscElementow(lista protokol.ListaZmian, zapis magazyn.Zapis) map[uuid.UUID]int64 {
 	if zapis.Skutki == nil {
@@ -116,8 +116,8 @@ func kolejnoscElementow(lista protokol.ListaZmian, zapis magazyn.Zapis) map[uuid
 	return kolejnosc
 }
 
-// zapisaneZmiany składa zmiany dla innych kart, po jednej na każdy skutek zapisu. Przesunięcie staje się zmianą całego
-// elementu, bo karta, która patrzy tylko na nowe miejsce, jeszcze go nie zna.
+// zapisaneZmiany składa zmiany dla innych kart, po jednej na każdy skutek zapisu. Zmiana położenia albo kolejności staje się
+// zmianą całego elementu, bo karta, która patrzy tylko na nowe miejsce, jeszcze go nie zna.
 func zapisaneZmiany(lista protokol.ListaZmian, zapis magazyn.Zapis) []protokol.WyslanaZmiana {
 	zmiany := make([]protokol.WyslanaZmiana, len(zapis.Skutki))
 	for i, skutek := range zapis.Skutki {
@@ -131,7 +131,7 @@ func zapisaneZmiany(lista protokol.ListaZmian, zapis magazyn.Zapis) []protokol.W
 			rodzaj, wyglad = skutek.ZBazy.Rodzaj, skutek.ZBazy.Wyglad
 		}
 		operacja := zmiana.Operacja
-		if operacja == protokol.Przesun {
+		if operacja != protokol.Dodaj {
 			operacja = protokol.Zmien
 		}
 		zmiany[i] = protokol.WyslanaZmiana{Operacja: operacja, Element: &protokol.WyslanyElement{
