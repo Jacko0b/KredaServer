@@ -1,4 +1,4 @@
-// Styl linii: kolor, grubość i krycie, wspólne dla kreski i kształtu, który może być też bez koloru linii.
+// Styl linii: kolor, grubość i krycie, wspólne dla kreski, strzałki i kształtu, który może być też bez koloru linii.
 
 package protokol
 
@@ -44,6 +44,5 @@ func (s styl) sprawdzLinie() error {
 
 // zGruboscia powiększa obrys środka linii, bo linia wystaje poza niego o połowę grubości.
 func (s styl) zGruboscia(o Obrys) Obrys {
-	polowa := (s.Grubosc + 1) / 2
-	return Obrys{X0: o.X0 - polowa, Y0: o.Y0 - polowa, X1: o.X1 + polowa, Y1: o.Y1 + polowa}
+	return o.powiekszony((s.Grubosc + 1) / 2)
 }

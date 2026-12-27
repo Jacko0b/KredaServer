@@ -551,6 +551,29 @@ Położenie i rozmiar dotyczą środka linii, więc na zewnątrz wystaje połowa
 w kolorze wypełnienia, gruba na 10 (jedną jednostkę), a `grubosc` nie wpływa wtedy na wygląd. Gotowy kształt przychodzi do innych
 dopiero w `zmiana`: `punkty` i `porzuc` są tylko dla kresek.
 
+### Strzałka
+
+Prosta linia z grotem na wybranych końcach. Linia bez grotów to ten sam rodzaj.
+
+```json
+{"id": "e0a4f0d2-6c1b-4f57-8a3e-2b9d7c5f1a60", "rodzaj": "strzalka", "x": 1200, "y": -340, "dx": 640, "dy": -480,
+ "groty": "koniec", "kolor": "#000000", "grubosc": 30, "krycie": 100}
+```
+
+| Pole | Znaczenie | Zakres |
+|---|---|---|
+| `x`, `y` | początek, czyli miejsce, od którego strzałkę narysowano | jak w kresce |
+| `dx`, `dy` | droga od początku do końca. Same zera dają kropkę. | koniec jak `x` i `y` |
+| `groty` | `brak`, `poczatek`, `koniec` albo `oba` | |
+| `kolor`, `grubosc`, `krycie` | wygląd linii i grotu | jak w kresce |
+
+- Grot to pełny trójkąt z czubkiem dokładnie w końcu linii. Jego długość i szerokość to 3 × `grubosc` + 60.
+- Gdy grot byłby dłuższy niż 0,4 odległości końców, przeglądarka rysuje grot i linię w skali, w której ma dokładnie tyle.
+- Obrys to prostokąt obu końców powiększony z każdej strony o połowę pełnego grotu, a bez grotów o połowę grubości. Nie zależy od
+  długości ani kierunku.
+
+Do innych strzałka przychodzi tak jak [kształt](#kształt), dopiero gotowa.
+
 ### Obraz
 
 ```json
