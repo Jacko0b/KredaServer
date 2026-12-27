@@ -124,6 +124,7 @@ Plik obrazu idzie przez HTTP, a na tablicy pokazuje go [element „obraz”](#ob
   wysyła co najmniej 1,4 Mb/s.
 - Dane o miejscu to wskazanie na dane GPS w EXIF pliku JPEG, PNG lub WebP oraz `GPSLatitude` w nieskompresowanym XMP.
   Odrzucany jest cały plik, bo te dane ma usunąć przeglądarka, zanim policzy skrót.
+- Liczba pikseli to szerokość razy wysokość. W GIF liczy się prostokąt, który mieści ekran z nagłówka i wszystkie klatki.
 - Z obrazu serwer czyta tylko nagłówki i go nie rozpakowuje. Przyjęty plik może więc być dalej uszkodzony.
 - Każda odmowa ma powód po polsku, a z odrzuconego lub przerwanego wysyłania nic nie zostaje.
 

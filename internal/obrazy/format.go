@@ -17,14 +17,14 @@ const maksPikseli = 50_000_000
 
 // sprawdzObraz zwraca typ obrazu, np. "image/png", albo powód odmowy.
 func sprawdzObraz(plik io.ReadSeeker) (string, error) {
-	if _, err := plik.Seek(0, io.SeekStart); err != nil {
+	rozmiar, format, err := rozmiarObrazu(plik)
+	if err != nil {
 		return "", err
 	}
-	wymiary, format, err := image.DecodeConfig(plik)
-	if err != nil || wymiary.Width < 1 || wymiary.Height < 1 {
+	if rozmiar.X < 1 || rozmiar.Y < 1 {
 		return "", ErrNieObraz
 	}
-	if int64(wymiary.Width)*int64(wymiary.Height) > maksPikseli {
+	if int64(rozmiar.X)*int64(rozmiar.Y) > maksPikseli {
 		return "", ErrZaDuzoPikseli
 	}
 	zGPS, err := maGPS(plik, format)
@@ -35,4 +35,24 @@ func sprawdzObraz(plik io.ReadSeeker) (string, error) {
 		return "", ErrZGPS
 	}
 	return "image/" + format, nil
+}
+
+// rozmiarObrazu zwraca rozmiar w pikselach i nazwę formatu.
+func rozmiarObrazu(plik io.ReadSeeker) (image.Point, string, error) {
+	if _, err := plik.Seek(0, io.SeekStart); err != nil {
+		return image.Point{}, "", err
+	}
+	wymiary, format, err := image.DecodeConfig(plik)
+	if err != nil {
+		return image.Point{}, "", ErrNieObraz
+	}
+	if format != "gif" {
+		return image.Pt(wymiary.Width, wymiary.Height), format, nil
+	}
+	// DecodeConfig podaje dla GIF tylko rozmiar ekranu, a klatki mogą być większe.
+	if _, err := plik.Seek(0, io.SeekStart); err != nil {
+		return image.Point{}, "", err
+	}
+	zasieg, err := zasiegGIF(plik)
+	return zasieg, format, err
 }

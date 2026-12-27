@@ -55,10 +55,15 @@ func maGPS(plik io.ReadSeeker, format string) (bool, error) {
 		return false, err
 	}
 	jest, err := exifWskazujeGPS(bufio.NewReaderSize(plik, buforCzytania), b.nastepny)
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-		return false, nil // koniec pliku, także urwanego
+	if koniecPliku(err) {
+		return false, nil
 	}
 	return jest, err
+}
+
+// koniecPliku rozpoznaje też plik urwany w środku bloku.
+func koniecPliku(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 func zawiera(plik io.Reader, szukane []byte) (bool, error) {
@@ -95,7 +100,7 @@ func exifWskazujeGPS(r *bufio.Reader, nastepny func(*bufio.Reader) (blok, error)
 				return true, nil
 			}
 			// Blok krótszy, niż sam zapowiada, jest uszkodzony, ale za nim mogą być następne.
-			if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+			if err != nil && !koniecPliku(err) {
 				return false, err
 			}
 		}
