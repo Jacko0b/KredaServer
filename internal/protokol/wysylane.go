@@ -89,13 +89,15 @@ func KodujPotwierdzenie(lista uuid.UUID, wersja int64, kolejnosc map[uuid.UUID]i
 	}{"potwierdzenie", lista, wersja, kolejnosc})
 }
 
-// KodujBlad mówi, dlaczego wiadomość została odrzucona. Przy liście zmian podaje też jej identyfikator.
-func KodujBlad(lista uuid.UUID, powod string) ([]byte, error) {
+// KodujBlad mówi, dlaczego wiadomość została odrzucona. Przy liście zmian podaje też jej identyfikator i to, czy powodem
+// jest jej wielkość.
+func KodujBlad(lista uuid.UUID, powod string, zaDuza bool) ([]byte, error) {
 	return json.Marshal(struct {
-		Typ   string    `json:"typ"`
-		ID    uuid.UUID `json:"id,omitzero"`
-		Powod string    `json:"powod"`
-	}{"blad", lista, powod})
+		Typ    string    `json:"typ"`
+		ID     uuid.UUID `json:"id,omitzero"`
+		Powod  string    `json:"powod"`
+		ZaDuza bool      `json:"zaDuza,omitzero"`
+	}{"blad", lista, powod, zaDuza})
 }
 
 // KodujPuls daje znak, że połączenie działa, choć nic się nie dzieje.

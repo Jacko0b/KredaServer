@@ -12,11 +12,13 @@ import (
 
 // Współrzędne i grubość są w dziesiątych częściach jednostki.
 const (
-	maksWspolrzedna = 1_000_000_000 // w każdą stronę od środka tablicy
-	maksPrzesuniec  = 5000
-	maksNacisk      = 1000
-	maksGrubosc     = 1000
-	maksKrycie      = 100
+	// MaksWspolrzedna to granica tablicy, w każdą stronę od jej środka.
+	MaksWspolrzedna = 1_000_000_000
+
+	maksPrzesuniec = 5000
+	maksNacisk     = 1000
+	maksGrubosc    = 1000
+	maksKrycie     = 100
 )
 
 var wzorKoloru = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -88,8 +90,9 @@ func (k kreska) obrys() (Obrys, error) {
 
 // obrys przechodzi po wszystkich punktach i przy okazji je sprawdza.
 func (l linia) obrys() (Obrys, error) {
-	if l.X == nil || l.Y == nil {
-		return Obrys{}, errors.New("brakuje x albo y")
+	poczatek, err := czytajPunkt(l.X, l.Y)
+	if err != nil {
+		return Obrys{}, err
 	}
 	if l.Przesuniecia == nil {
 		return Obrys{}, errors.New("brakuje listy przesunięć")
@@ -97,10 +100,7 @@ func (l linia) obrys() (Obrys, error) {
 	if len(l.Przesuniecia) > maksPrzesuniec {
 		return Obrys{}, fmt.Errorf("linia ma %d przesunięć, a może mieć najwyżej %d", len(l.Przesuniecia), maksPrzesuniec)
 	}
-	x, y := *l.X, *l.Y
-	if err := sprawdzPunkt(x, y); err != nil {
-		return Obrys{}, err
-	}
+	x, y := poczatek.X, poczatek.Y
 	o := Obrys{X0: x, Y0: y, X1: x, Y1: y}
 	for i, p := range l.Przesuniecia {
 		if (len(p) != 2 && len(p) != 3) || slices.Contains(p, nil) {
@@ -120,11 +120,19 @@ func (l linia) obrys() (Obrys, error) {
 	return o, nil
 }
 
+// czytajPunkt odróżnia brak współrzędnej od zera.
+func czytajPunkt(x, y *int64) (Punkt, error) {
+	if x == nil || y == nil {
+		return Punkt{}, errors.New("brakuje x albo y")
+	}
+	return Punkt{X: *x, Y: *y}, sprawdzPunkt(*x, *y)
+}
+
 func sprawdzPunkt(x, y int64) error {
-	if err := wZakresie("x", x, -maksWspolrzedna, maksWspolrzedna); err != nil {
+	if err := wZakresie("x", x, -MaksWspolrzedna, MaksWspolrzedna); err != nil {
 		return err
 	}
-	return wZakresie("y", y, -maksWspolrzedna, maksWspolrzedna)
+	return wZakresie("y", y, -MaksWspolrzedna, MaksWspolrzedna)
 }
 
 func wZakresie(nazwa string, wartosc, od, do int64) error {

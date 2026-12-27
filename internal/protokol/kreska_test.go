@@ -40,9 +40,9 @@ func TestGraniceKreski(t *testing.T) {
 	}{
 		"najdłuższa":           {kreskaJSON(0, punkty(maksPrzesuniec)), true},
 		"o punkt za długa":     {kreskaJSON(0, punkty(maksPrzesuniec+1)), false},
-		"do krawędzi":          {kreskaJSON(maksWspolrzedna-1, "[1,0]"), true},
-		"za krawędź":           {kreskaJSON(maksWspolrzedna-1, "[1,0],[1,0]"), false},
-		"przepełnienie liczby": {kreskaJSON(maksWspolrzedna, "[9223372036854775807,0]"), false},
+		"do krawędzi":          {kreskaJSON(MaksWspolrzedna-1, "[1,0]"), true},
+		"za krawędź":           {kreskaJSON(MaksWspolrzedna-1, "[1,0],[1,0]"), false},
+		"przepełnienie liczby": {kreskaJSON(MaksWspolrzedna, "[9223372036854775807,0]"), false},
 		"bez przesunięć":       {[]byte(`{"x":0,"y":0,"kolor":"#f76c00","grubosc":5,"krycie":100}`), false},
 		"bez x":                {[]byte(`{"y":0,"przesuniecia":[],"kolor":"#f76c00","grubosc":5,"krycie":100}`), false},
 		"y równe null":         {[]byte(`{"x":0,"y":null,"przesuniecia":[],"kolor":"#f76c00","grubosc":5,"krycie":100}`), false},

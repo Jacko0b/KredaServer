@@ -12,9 +12,9 @@ import (
 	"github.com/KredaWhiteboard/KredaServer/internal/protokol"
 )
 
-// maksPrzywracan ogranicza, ile list z przywróconymi elementami serwer naraz zapisuje i rozsyła. Każda może mieć w pamięci
-// kilka MB, a bez tego limitu jedna transakcja zebrałaby je ze wszystkich tablic.
-const maksPrzywracan = 2
+// maksZWygladem ogranicza, ile list, których elementy trzeba odczytać z bazy, serwer naraz zapisuje i rozsyła. Każda może
+// mieć w pamięci kilka MB, a bez tego limitu jedna transakcja zebrałaby je ze wszystkich tablic.
+const maksZWygladem = 2
 
 type pokoj struct {
 	magazyn  *magazyn.Magazyn
@@ -23,9 +23,9 @@ type pokoj struct {
 	zapisy   context.Context // skończony, gdy na zapis nie ma już czasu
 
 	// Wspólne dla wszystkich pokoi.
-	porcje       miejsca
-	przywracania miejsca
-	poczekalnia  *poczekalnia
+	porcje      miejsca
+	zWygladem   miejsca
+	poczekalnia *poczekalnia
 
 	// zapis obejmuje zapisanie listy i przekazanie jej innym. Dzięki temu karty dostają zmiany w kolejności wersji,
 	// a czekanie na bazę nie wstrzymuje ruchu na żywo.
@@ -38,13 +38,13 @@ type pokoj struct {
 
 func nowyPokoj(wspolne *Pokoje, tablica uuid.UUID) *pokoj {
 	p := &pokoj{
-		magazyn:      wspolne.magazyn,
-		tablica:      tablica,
-		zlecenia:     make(chan func()),
-		zapisy:       wspolne.zapisy,
-		porcje:       wspolne.porcje,
-		przywracania: wspolne.przywracania,
-		poczekalnia:  wspolne.poczekalnia,
+		magazyn:     wspolne.magazyn,
+		tablica:     tablica,
+		zlecenia:    make(chan func()),
+		zapisy:      wspolne.zapisy,
+		porcje:      wspolne.porcje,
+		zWygladem:   wspolne.zWygladem,
+		poczekalnia: wspolne.poczekalnia,
 	}
 	go func() {
 		for zlecenie := range p.zlecenia {
@@ -69,13 +69,13 @@ func (p *pokoj) zamknij() {
 func (p *pokoj) zapisz(autor *karta, lista protokol.ListaZmian) {
 	p.zapis.Lock()
 	defer p.zapis.Unlock()
-	if lista.Przywraca() {
+	if lista.CzytaWyglad() {
 		// Dopiero po p.zapis, żeby listy czekające na jedną tablicę nie zajmowały miejsc pozostałym.
-		if err := p.przywracania.zajmij(p.zapisy); err != nil {
-			autor.zawiedz("czekanie na przywracanie", err)
+		if err := p.zWygladem.zajmij(p.zapisy); err != nil {
+			autor.zawiedz("czekanie na miejsce dla listy z wyglądem z bazy", err)
 			return
 		}
-		defer p.przywracania.zwolnij()
+		defer p.zWygladem.zwolnij()
 	}
 	zapis, err := p.magazyn.Zapisz(p.zapisy, doZapisu(p.tablica, autor.osoba.konto, lista))
 	switch {
@@ -85,8 +85,9 @@ func (p *pokoj) zapisz(autor *karta, lista protokol.ListaZmian) {
 			defer close(ogloszony)
 			p.oglosZapis(autor, lista, zapis)
 		})
-		<-ogloszony // do tego czasu przywrócone elementy są w pamięci
-	case errors.Is(err, magazyn.ErrBrakElementu), errors.Is(err, magazyn.ErrElementIstnieje), errors.Is(err, magazyn.ErrZaDuzaLista):
+		<-ogloszony // do tego czasu elementy odczytane z bazy są w pamięci
+	case errors.Is(err, magazyn.ErrBrakElementu), errors.Is(err, magazyn.ErrElementIstnieje),
+		errors.Is(err, magazyn.ErrPozaTablica), errors.Is(err, magazyn.ErrZaDuzaLista):
 		autor.odrzuc(lista.ID, err)
 	default:
 		autor.zawiedz("zapis listy zmian", err)
@@ -98,6 +99,7 @@ func doZapisu(tablica uuid.UUID, autor int64, lista protokol.ListaZmian) magazyn
 	for _, z := range lista.Zmiany {
 		l.Zmiany = append(l.Zmiany, magazyn.Zmiana{
 			Operacja: magazyn.Operacja(z.Operacja),
+			Miejsce:  magazyn.Punkt(z.Miejsce),
 			Element: magazyn.Element{
 				ID:     z.Element.ID,
 				Rodzaj: z.Element.Rodzaj,

@@ -21,6 +21,13 @@ const (
 	// maksPrzywroconych ogranicza pamięć na wygląd elementów przywróconych jedną listą. Tyle bajtów i tak nie zmieściłoby
 	// się w kolejce wysyłania jednej karty.
 	maksPrzywroconych = 1 << 20
+
+	// maksPrzesunietych ogranicza bajty wyglądu elementów przesuniętych jedną listą, tak jak rozmiarPorcji kawałka.
+	// Lista ma tylko identyfikatory i miejsca, a baza czyta i zapisuje cały wygląd, który potem idzie do każdej karty.
+	maksPrzesunietych = 512 << 10
+
+	// MaksWspolrzedna to granica tablicy, w każdą stronę od jej środka, w dziesiątych częściach jednostki.
+	MaksWspolrzedna = 1_000_000_000
 )
 
 // Bez INDEXED BY SQLite wybiera klucz główny i przegląda wszystkie wpisy tablicy.
@@ -29,11 +36,16 @@ const zostawSlady = `
 		WHERE tablica = ? AND element = ? AND odszedl IS NULL
 		RETURNING kawalek`
 
+const nieUsuniety = `
+			AND NOT EXISTS (SELECT 1 FROM usuniete AS u WHERE u.tablica = elementy.tablica AND u.element = elementy.id)`
+
 // Powody odrzucenia listy. Element z innej tablicy jest traktowany tak, jakby go nie było.
 var (
 	ErrBrakElementu    = errors.New("nie ma takiego elementu")
 	ErrElementIstnieje = errors.New("element o tym identyfikatorze już jest")
-	ErrZaDuzaLista     = fmt.Errorf("lista zmienia więcej niż %d wpisów elementów w kawałkach", maksWpisow)
+	ErrPozaTablica     = errors.New("element wyszedłby poza granicę tablicy")
+	ErrZaDuzaLista     = fmt.Errorf("lista zmienia więcej niż %d wpisów elementów w kawałkach albo przesuwa ponad %d KB elementów",
+		maksWpisow, maksPrzesunietych>>10)
 )
 
 // Element to jedna rzecz na tablicy. Autora, kolejność i wersję ustala magazyn.
@@ -52,17 +64,22 @@ type Operacja string
 
 // Wszystkie operacje.
 const (
-	Dodaj Operacja = "dodaj"
-	Zmien Operacja = "zmien"
-	Usun  Operacja = "usun"
+	Dodaj   Operacja = "dodaj"
+	Zmien   Operacja = "zmien"
+	Przesun Operacja = "przesun"
+	Usun    Operacja = "usun"
 )
 
-// Zmiana to jedna operacja na jednym elemencie. Przy Usun liczy się tylko Element.ID. Dodaj bez rodzaju przywraca
-// element, który usunął autor listy: z dawnym wyglądem, autorem i kolejnością.
+// Zmiana to jedna operacja na jednym elemencie. Przy Usun i Przesun liczy się tylko Element.ID. Dodaj bez rodzaju
+// przywraca element, który usunął autor listy: z dawnym wyglądem, autorem i kolejnością.
 type Zmiana struct {
 	Operacja Operacja
 	Element  Element
+	Miejsce  Punkt // tylko przy Przesun: nowe miejsce punktu początkowego elementu
 }
+
+// Punkt to miejsce na tablicy, w dziesiątych częściach jednostki.
+type Punkt struct{ X, Y int64 }
 
 // Lista zapisuje się w całości albo wcale. Lista o tym samym ID zapisuje się na tablicy tylko raz.
 type Lista struct {
@@ -74,16 +91,16 @@ type Lista struct {
 // Zapis to wynik zapisanej listy. Lista wysłana ponownie ma tylko Wersja, bo nic nowego się nie stało.
 type Zapis struct {
 	Wersja int64    // wersja tablicy po tej liście
-	Skutki []Skutek // po jednym na zmianę, w tej samej kolejności. Pusty, gdy nie było czego usunąć albo przywrócić.
+	Skutki []Skutek // po jednym na zmianę, w tej samej kolejności. Pusty, gdy nie było czego usunąć, przywrócić albo przesunąć.
 	// BezWygladu znaczy, że przywrócone elementy zajmują za dużo, więc ich wygląd trzeba odczytać z kawałków.
 	BezWygladu bool
 }
 
 // Skutek mówi, co po zmianie jednego elementu trzeba przekazać oglądającym.
 type Skutek struct {
-	Kolejnosc   int64    // 0 po usunięciu
-	Kawalki     []string // stare i nowe kawałki elementu, nazwane jak w Obrys.Kawalki
-	Przywrocony *Element // tylko po przywróceniu
+	Kolejnosc int64    // 0 po usunięciu
+	Kawalki   []string // stare i nowe kawałki elementu, nazwane jak w Obrys.Kawalki
+	ZBazy     *Element // cały element, tylko po przywróceniu i przesunięciu, bo wtedy lista nie ma jego wyglądu
 }
 
 // zapisListy to to, co wspólne dla wszystkich zmian jednej listy.
@@ -96,7 +113,7 @@ type zapisListy struct {
 	wpisy   int   // koszt listy: wpisy w kawałkach wstawione i zamienione w ślady oraz szukanie, które niczego nie znalazło
 	skutki  []Skutek
 
-	bajtyPrzywroconych int
+	bajtyPrzywroconych, bajtyPrzesunietych int
 }
 
 // zapiszListe zwraca wynik zapisu i koszt listy, także przy błędzie.
@@ -117,8 +134,8 @@ func zapiszListe(ctx context.Context, tx *sql.Tx, l Lista, teraz time.Time) (zap
 		if err := z.wykonaj(ctx, zmiana); err != nil {
 			return Zapis{}, z.wpisy, fmt.Errorf("zmiana %d: %w", i+1, err)
 		}
-		// Limit jest sprawdzany w trakcie, bo dopiero baza wie, w ilu kawałkach był element zmieniany lub usuwany.
-		if z.wpisy > maksWpisow {
+		// Limit jest sprawdzany w trakcie, bo dopiero baza wie, w ilu kawałkach był element i ile zajmuje jego wygląd.
+		if z.wpisy > maksWpisow || z.bajtyPrzesunietych > maksPrzesunietych {
 			return Zapis{}, z.wpisy, ErrZaDuzaLista
 		}
 	}
@@ -136,6 +153,8 @@ func (z *zapisListy) wykonaj(ctx context.Context, zmiana Zmiana) error {
 		return z.dodaj(ctx, zmiana.Element)
 	case Zmien:
 		return z.zmien(ctx, zmiana.Element)
+	case Przesun:
+		return z.przesun(ctx, zmiana.Element.ID, zmiana.Miejsce)
 	case Usun:
 		return z.usun(ctx, zmiana.Element.ID)
 	default:
@@ -160,8 +179,7 @@ func (z *zapisListy) dodaj(ctx context.Context, e Element) error {
 func (z *zapisListy) zmien(ctx context.Context, e Element) error {
 	kolejnosc, err := z.zmienWiersz(ctx, ErrBrakElementu, `
 		UPDATE elementy SET rodzaj = ?, x0 = ?, y0 = ?, x1 = ?, y1 = ?, wersja = ?, wyglad = ?
-		WHERE tablica = ? AND id = ?
-			AND NOT EXISTS (SELECT 1 FROM usuniete AS u WHERE u.tablica = elementy.tablica AND u.element = elementy.id)`,
+		WHERE tablica = ? AND id = ?`+nieUsuniety,
 		e.Rodzaj, e.Obrys.X0, e.Obrys.Y0, e.Obrys.X1, e.Obrys.Y1, z.wersja, string(e.Wyglad), z.tablica, e.ID)
 	if err != nil {
 		return err
@@ -171,6 +189,34 @@ func (z *zapisListy) zmien(ctx context.Context, e Element) error {
 		return err
 	}
 	z.skutki = append(z.skutki, Skutek{Kolejnosc: kolejnosc, Kawalki: append(stare, e.Obrys.Kawalki()...)})
+	return z.wstawDoKawalkow(ctx, e)
+}
+
+// przesun zmienia tylko położenie: obrys przesuwa się o tyle, o ile punkt początkowy zapisany w wyglądzie. Pomija element,
+// którego nie ma, bo ktoś mógł go właśnie usunąć, a reszta listy ma się mimo to przesunąć.
+func (z *zapisListy) przesun(ctx context.Context, id uuid.UUID, miejsce Punkt) error {
+	e, err := z.zmienZapisany(ctx, id, `
+		UPDATE elementy SET
+			x0 = x0 + ?1 - (wyglad ->> 'x'), x1 = x1 + ?1 - (wyglad ->> 'x'),
+			y0 = y0 + ?2 - (wyglad ->> 'y'), y1 = y1 + ?2 - (wyglad ->> 'y'),
+			wyglad = json_set(wyglad, '$.x', ?1, '$.y', ?2), wersja = ?3
+		WHERE tablica = ?4 AND id = ?5`+nieUsuniety, miejsce.X, miejsce.Y, z.wersja, z.tablica, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		z.pomin()
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !e.Obrys.naTablicy() {
+		return ErrPozaTablica
+	}
+	z.bajtyPrzesunietych += len(e.Wyglad)
+	stare, err := z.zabierzZKawalkow(ctx, id)
+	if err != nil {
+		return err
+	}
+	z.skutki = append(z.skutki, Skutek{Kolejnosc: e.Kolejnosc, Kawalki: append(stare, e.Obrys.Kawalki()...), ZBazy: &e})
 	return z.wstawDoKawalkow(ctx, e)
 }
 
@@ -202,11 +248,7 @@ func (z *zapisListy) przywroc(ctx context.Context, id uuid.UUID) error {
 		z.pomin()
 		return nil
 	}
-	e := Element{ID: id, Wersja: z.wersja}
-	err = z.tx.QueryRowContext(ctx, `
-		UPDATE elementy SET wersja = ? WHERE tablica = ? AND id = ?
-		RETURNING rodzaj, x0, y0, x1, y1, kolejnosc, autor, wyglad`, z.wersja, z.tablica, id).
-		Scan(&e.Rodzaj, &e.Obrys.X0, &e.Obrys.Y0, &e.Obrys.X1, &e.Obrys.Y1, &e.Kolejnosc, &e.Autor, (*[]byte)(&e.Wyglad))
+	e, err := z.zmienZapisany(ctx, id, "UPDATE elementy SET wersja = ? WHERE tablica = ? AND id = ?", z.wersja, z.tablica, id)
 	if err != nil {
 		return err
 	}
@@ -214,7 +256,7 @@ func (z *zapisListy) przywroc(ctx context.Context, id uuid.UUID) error {
 	if z.bajtyPrzywroconych > maksPrzywroconych {
 		e.Wyglad = nil
 	}
-	z.skutki = append(z.skutki, Skutek{Kolejnosc: e.Kolejnosc, Kawalki: e.Obrys.Kawalki(), Przywrocony: &e})
+	z.skutki = append(z.skutki, Skutek{Kolejnosc: e.Kolejnosc, Kawalki: e.Obrys.Kawalki(), ZBazy: &e})
 	return z.wstawDoKawalkow(ctx, e)
 }
 
@@ -239,6 +281,14 @@ func (z *zapisListy) zmienWiersz(ctx context.Context, gdyNic error, polecenie st
 		return 0, gdyNic
 	}
 	return kolejnosc, err
+}
+
+// zmienZapisany wykonuje polecenie dotyczące jednego elementu i zwraca go całego, już po zmianie.
+func (z *zapisListy) zmienZapisany(ctx context.Context, id uuid.UUID, polecenie string, argumenty ...any) (Element, error) {
+	e := Element{ID: id, Wersja: z.wersja}
+	err := z.tx.QueryRowContext(ctx, polecenie+" RETURNING rodzaj, x0, y0, x1, y1, kolejnosc, autor, wyglad", argumenty...).
+		Scan(&e.Rodzaj, &e.Obrys.X0, &e.Obrys.Y0, &e.Obrys.X1, &e.Obrys.Y1, &e.Kolejnosc, &e.Autor, (*[]byte)(&e.Wyglad))
+	return e, err
 }
 
 // zabierzZKawalkow zostawia ślad w każdym kawałku, w którym element był, zwraca te kawałki i dolicza je do kosztu listy.

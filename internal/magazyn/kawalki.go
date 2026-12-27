@@ -35,6 +35,10 @@ func (o Obrys) Kawalki() []string {
 	return nazwy
 }
 
+func (o Obrys) naTablicy() bool {
+	return min(o.X0, o.Y0) >= -MaksWspolrzedna && max(o.X1, o.Y1) <= MaksWspolrzedna
+}
+
 func kawalekPunktu(x, y int64) Kawalek {
 	return Kawalek{X: podzielWDol(x, bokKawalka), Y: podzielWDol(y, bokKawalka)}
 }
