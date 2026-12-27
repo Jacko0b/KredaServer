@@ -20,6 +20,10 @@ type Element struct {
 // Obrys to najmniejszy prostokąt, w którym mieści się cały element, w dziesiątych częściach jednostki.
 type Obrys struct{ X0, Y0, X1, Y1 int64 }
 
+func (o Obrys) powiekszony(odleglosc int64) Obrys {
+	return Obrys{X0: o.X0 - odleglosc, Y0: o.Y0 - odleglosc, X1: o.X1 + odleglosc, Y1: o.Y1 + odleglosc}
+}
+
 func czytajElement(dane []byte) (Element, error) {
 	var wspolne struct {
 		ID     string `json:"id"`
@@ -38,6 +42,8 @@ func czytajElement(dane []byte) (Element, error) {
 		element.Obrys, element.Wyglad, err = czytajKreske(dane)
 	case "ksztalt":
 		element.Obrys, element.Wyglad, err = czytajKsztalt(dane)
+	case "strzalka":
+		element.Obrys, element.Wyglad, err = czytajStrzalke(dane)
 	case "obraz":
 		element.Obrys, element.Wyglad, element.Obraz, err = czytajObraz(dane)
 	default:
