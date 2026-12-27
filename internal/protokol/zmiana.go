@@ -15,17 +15,22 @@ type Operacja string
 
 // Wszystkie operacje.
 const (
-	Dodaj Operacja = "dodaj"
-	Zmien Operacja = "zmien"
-	Usun  Operacja = "usun"
+	Dodaj   Operacja = "dodaj"
+	Zmien   Operacja = "zmien"
+	Przesun Operacja = "przesun"
+	Usun    Operacja = "usun"
 )
 
-// Zmiana to jedna operacja na jednym elemencie. Przy Usun element ma tylko identyfikator, a przy Dodaj, które przywraca
-// usunięty element, nie ma rodzaju ani wyglądu.
+// Zmiana to jedna operacja na jednym elemencie. Przy Usun, Przesun i przy Dodaj, które przywraca usunięty element, element
+// ma tylko identyfikator.
 type Zmiana struct {
 	Operacja Operacja
 	Element  Element
+	Miejsce  Punkt // tylko przy Przesun: nowe miejsce punktu początkowego elementu
 }
+
+// Punkt to miejsce na tablicy.
+type Punkt struct{ X, Y int64 }
 
 // ListaZmian zapisuje się w całości albo wcale. Po jej identyfikatorze serwer poznaje ponowne wysłanie.
 type ListaZmian struct {
@@ -33,10 +38,12 @@ type ListaZmian struct {
 	Zmiany []Zmiana
 }
 
-// Przywraca mówi, czy lista przywraca choć jeden usunięty element. Jego wygląd zna tylko serwer, więc krótka lista może
-// oznaczać dużo danych.
-func (l ListaZmian) Przywraca() bool {
-	return slices.ContainsFunc(l.Zmiany, func(z Zmiana) bool { return z.Operacja == Dodaj && z.Element.Rodzaj == "" })
+// CzytaWyglad mówi, czy lista przywraca albo przesuwa choć jeden element. Jego wygląd zna tylko baza, więc krótka lista
+// może oznaczać dużo danych.
+func (l ListaZmian) CzytaWyglad() bool {
+	return slices.ContainsFunc(l.Zmiany, func(z Zmiana) bool {
+		return z.Operacja == Przesun || z.Operacja == Dodaj && z.Element.Rodzaj == ""
+	})
 }
 
 // czytajZmiane razem z błędem zwraca listę z samym identyfikatorem, jeśli udało się go odczytać.
@@ -71,6 +78,8 @@ func czytajJednaZmiane(dane []byte) (Zmiana, error) {
 		Operacja Operacja        `json:"operacja"`
 		ID       string          `json:"id"`
 		Element  json.RawMessage `json:"element"`
+		X        *int64          `json:"x"`
+		Y        *int64          `json:"y"`
 	}
 	if err := dekoduj(dane, &surowa); err != nil {
 		return Zmiana{}, err
@@ -80,6 +89,13 @@ func czytajJednaZmiane(dane []byte) (Zmiana, error) {
 	case surowa.Operacja == Usun, przywraca:
 		id, err := czytajID(surowa.ID)
 		return Zmiana{Operacja: surowa.Operacja, Element: Element{ID: id}}, err
+	case surowa.Operacja == Przesun:
+		id, err := czytajID(surowa.ID)
+		if err != nil {
+			return Zmiana{}, err
+		}
+		miejsce, err := czytajPunkt(surowa.X, surowa.Y)
+		return Zmiana{Operacja: Przesun, Element: Element{ID: id}, Miejsce: miejsce}, err
 	case surowa.Operacja == Dodaj, surowa.Operacja == Zmien:
 		if surowa.Element == nil {
 			return Zmiana{}, errors.New("brakuje elementu")

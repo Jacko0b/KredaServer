@@ -5,6 +5,7 @@ package pokoj
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
 	"github.com/KredaWhiteboard/KredaServer/internal/protokol"
 )
 
@@ -140,6 +142,62 @@ func TestPrzywroconyElementInniDostajaWCalosci(t *testing.T) {
 	autor.wyslij(powrot)
 	if kolejnosc := autor.odbierz("potwierdzenie").Kolejnosc; kolejnosc != nil {
 		t.Errorf("powtórzona lista ma kolejność %v, a miała jej nie mieć", kolejnosc)
+	}
+}
+
+func przesuniecia(x int64, ids ...uuid.UUID) string {
+	zmiany := make([]string, len(ids))
+	for i, id := range ids {
+		zmiany[i] = fmt.Sprintf(`{"operacja":"przesun","id":%q,"x":%d,"y":5000}`, id, x)
+	}
+	return fmt.Sprintf(`{"typ":"zmiana","id":%q,"zmiany":[%s]}`, uuid.NewV4(), strings.Join(zmiany, ","))
+}
+
+func TestPrzesunietyElementInniDostajaWCalosci(t *testing.T) {
+	t.Parallel()
+	p, przepustka := nowePokoje(t)
+	autor, oglada := polacz(t, p, przepustka), polacz(t, p, przepustka)
+	oglada.wyslij(patrzDalej) // tylko nowe miejsce, więc tej kreski jeszcze nie zna
+	oglada.odbierz("kawalek")
+	id, brak := uuid.NewV4(), uuid.NewV4()
+	autor.wyslij(fmt.Sprintf(`{"typ":"zmiana","id":%q,"zmiany":[%s]}`, uuid.NewV4(), dodanaKreska(id, 5000, "[7,8]")))
+	autor.odbierz("potwierdzenie")
+
+	autor.wyslij(przesuniecia(12_000, brak, id))
+
+	if kolejnosc := autor.odbierz("potwierdzenie").Kolejnosc; len(kolejnosc) != 1 || kolejnosc[id.String()] != 1 {
+		t.Errorf("kolejność to %v, a miała podać tylko %s na miejscu 1", kolejnosc, id)
+	}
+	zmiany := oglada.odbierz("zmiana").Zmiany
+	if len(zmiany) != 1 || zmiany[0].Operacja != "zmien" || zmiany[0].Element.ID != id.String() ||
+		zmiany[0].Element.X != 12_000 || fmt.Sprint(zmiany[0].Element.Przesuniecia) != "[[7 8]]" {
+		t.Errorf("zmiany %+v, a miała być cała kreska %s w nowym miejscu", zmiany, id)
+	}
+}
+
+func TestOdrzuconePrzesuniecieMowiCzyListaJestZaDuza(t *testing.T) {
+	t.Parallel()
+	p, przepustka := nowePokoje(t)
+	b := polacz(t, p, przepustka)
+	id := uuid.NewV4()
+	dlugaKreska := strings.TrimSuffix(strings.Repeat("[10,0,500],", 5000), ",")
+	b.wyslij(fmt.Sprintf(`{"typ":"zmiana","id":%q,"zmiany":[%s]}`, uuid.NewV4(), dodanaKreska(id, 0, dlugaKreska)))
+	b.odbierz("potwierdzenie")
+
+	b.wyslij(przesuniecia(100, slices.Repeat([]uuid.UUID{id}, 12)...))
+	if blad := b.odbierz("blad"); !blad.ZaDuza {
+		t.Errorf("%+v, a miało być zaDuza", blad)
+	}
+	b.wyslij(przesuniecia(protokol.MaksWspolrzedna, id))
+	if blad := b.odbierz("blad"); blad.ZaDuza || blad.ID == "" {
+		t.Errorf("%+v, a miał być identyfikator bez zaDuza", blad)
+	}
+}
+
+// Protokół i magazyn nie mogą się wołać, więc granicę tablicy ma każdy z nich.
+func TestGranicaTablicyJestWspolna(t *testing.T) {
+	if protokol.MaksWspolrzedna != magazyn.MaksWspolrzedna {
+		t.Errorf("w protokole %d, a w magazynie %d", protokol.MaksWspolrzedna, magazyn.MaksWspolrzedna)
 	}
 }
 

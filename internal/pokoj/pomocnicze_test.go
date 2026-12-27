@@ -123,6 +123,7 @@ type odebrana struct {
 	Za        int64
 	Wersja    int64
 	Powod     string
+	ZaDuza    bool
 	Nazwa     string
 	Osoby     []protokol.ObecnaKarta
 	OdNowa    bool
@@ -133,6 +134,7 @@ type odebrana struct {
 		Operacja, ID string
 		Element      struct {
 			ID           string
+			X            int64
 			Kolejnosc    int64
 			Przesuniecia [][]int64
 		}

@@ -4,6 +4,7 @@ package pokoj
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/KredaWhiteboard/KredaServer/internal/magazyn"
 	"github.com/KredaWhiteboard/KredaServer/internal/protokol"
 )
 
@@ -156,7 +158,7 @@ func (k *karta) widokPo(teraz time.Time) *protokol.Widok {
 }
 
 func (k *karta) odrzuc(lista uuid.UUID, powod error) {
-	k.wyslij(protokol.KodujBlad(lista, powod.Error()))
+	k.wyslij(protokol.KodujBlad(lista, powod.Error(), errors.Is(powod, magazyn.ErrZaDuzaLista)))
 }
 
 // wyslij ustawia w kolejce wiadomość, której nie wolno pominąć. Przyjmuje wprost wynik funkcji protokol.Koduj….

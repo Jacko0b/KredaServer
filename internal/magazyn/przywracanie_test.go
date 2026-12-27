@@ -61,8 +61,8 @@ func TestPrzywroconyElementMaDawnyWygladAutoraIKolejnosc(t *testing.T) {
 	for i, e := range []Element{dol, gora} {
 		chce := przed[e.ID]
 		chce.Wersja = zapis.Wersja
-		if !reflect.DeepEqual(po[e.ID], chce) || !reflect.DeepEqual(*zapis.Skutki[i].Przywrocony, chce) {
-			t.Errorf("wrócił %+v, w wyniku zapisu %+v, a miał być %+v", po[e.ID], *zapis.Skutki[i].Przywrocony, chce)
+		if !reflect.DeepEqual(po[e.ID], chce) || !reflect.DeepEqual(*zapis.Skutki[i].ZBazy, chce) {
+			t.Errorf("wrócił %+v, w wyniku zapisu %+v, a miał być %+v", po[e.ID], *zapis.Skutki[i].ZBazy, chce)
 		}
 	}
 }

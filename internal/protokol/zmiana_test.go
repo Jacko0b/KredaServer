@@ -5,6 +5,7 @@
 //	{"typ": "zmiana", "id": UUID listy, "zmiany": [
 //	  {"operacja": "dodaj" | "zmien", "element": {"id": UUID, "rodzaj": "kreska", "x": int, "y": int,
 //	    "przesuniecia": [[dx, dy] | [dx, dy, nacisk]], "kolor": "#rrggbb", "grubosc": int, "krycie": 1–100}},
+//	  {"operacja": "przesun", "id": UUID, "x": int, "y": int},
 //	  {"operacja": "usun", "id": UUID}]}
 //
 // x, y, przesunięcia i grubość są w dziesiątych częściach jednostki, nacisk to liczba całkowita od 0.
@@ -49,6 +50,7 @@ func TestPoprawnaListaZmian(t *testing.T) {
 		"dodanie":        lista(dodanie),
 		"zmiana":         lista(strings.Replace(dodanie, "dodaj", "zmien", 1)),
 		"usunięcie":      lista(`{"operacja":"usun","id":` + id + `}`),
+		"przesunięcie":   lista(`{"operacja":"przesun","id":` + id + `,"x":0,"y":-1000000000}`),
 		"przywrócenie":   lista(`{"operacja":"dodaj","id":` + id + `}`),
 		"kilka zmian":    lista(dodanie, `{"operacja":"usun","id":`+id+`}`),
 		"tysiąc punktów": lista(zle(t, przesuniecia, punkty(1000))),
@@ -60,21 +62,23 @@ func TestPoprawnaListaZmian(t *testing.T) {
 	}
 }
 
-func TestListaPrzywracaTylkoPrzezDodanieBezElementu(t *testing.T) {
+func TestWygladZBazyCzytaTylkoPrzywrocenieIPrzesuniecie(t *testing.T) {
 	usuniecie, przywrocenie := `{"operacja":"usun","id":`+id+`}`, `{"operacja":"dodaj","id":`+id+`}`
+	przesuniecie := `{"operacja":"przesun","id":` + id + `,"x":1,"y":2}`
 	for _, przypadek := range []struct {
 		dane []byte
 		chce bool
 	}{
 		{lista(dodanie, usuniecie), false},
 		{lista(dodanie, usuniecie, przywrocenie), true},
+		{lista(dodanie, usuniecie, przesuniecie), true},
 	} {
 		w, err := protokol.Czytaj(przypadek.dane)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if jest := w.(protokol.ListaZmian).Przywraca(); jest != przypadek.chce {
-			t.Errorf("%s: przywraca %t, a miało być %t", przypadek.dane, jest, przypadek.chce)
+		if jest := w.(protokol.ListaZmian).CzytaWyglad(); jest != przypadek.chce {
+			t.Errorf("%s: czyta wygląd %t, a miało być %t", przypadek.dane, jest, przypadek.chce)
 		}
 	}
 }
@@ -102,6 +106,9 @@ func TestOdrzuconaListaZmian(t *testing.T) {
 		"usunięcie bez elementu":   `{"operacja":"usun"}`,
 		"dodanie bez elementu":     `{"operacja":"dodaj"}`,
 		"zmiana z samym id":        `{"operacja":"zmien","id":` + id + `}`,
+		"przesunięcie bez id":      `{"operacja":"przesun","x":1,"y":2}`,
+		"przesunięcie bez miejsca": `{"operacja":"przesun","id":` + id + `,"x":1}`,
+		"przesunięcie poza zakres": `{"operacja":"przesun","id":` + id + `,"x":1,"y":1000000001}`,
 		"jedna błędna wśród wielu": dodanie + "," + zle(t, `"kreska"`, `"banan"`),
 	}
 	for nazwa, zmiana := range przypadki {
