@@ -531,7 +531,7 @@ Krzywa nie wychodzi poza prostokąt punktów, więc obrys liczy się z samych pu
 
 ### Kształt
 
-Prostokąt albo koło: sam obrys, bez wypełnienia.
+Prostokąt albo koło z obrysem, wypełnieniem albo oboma.
 
 ```json
 {"id": "5c60f693-bef5-4e01-9d3b-a5e2f4c1b0d7", "rodzaj": "ksztalt", "figura": "prostokat",
@@ -543,9 +543,12 @@ Prostokąt albo koło: sam obrys, bez wypełnienia.
 | `figura` | `prostokat` albo `kolo`. Koło o różnych bokach to elipsa wpisana w ten prostokąt. | |
 | `x`, `y` | lewy górny róg | jak w kresce |
 | `szerokosc`, `wysokosc` | zero daje kształt płaski, widoczny jako linia | 0–2 000 000 000, a prawy dolny róg jak `x` i `y` |
-| `kolor`, `grubosc`, `krycie` | wygląd linii, wszędzie tak samo grubej | jak w kresce |
+| `kolor` | kolor obrysu. Bez tego pola kształt nie ma obrysu. | `#rrggbb` |
+| `wypelnienie` | kolor wnętrza. Bez tego pola kształt jest pusty. Potrzebne jest ono albo `kolor`. | `#rrggbb` |
+| `grubosc`, `krycie` | grubość obrysu, wszędzie taka sama, i krycie całego kształtu. `grubosc` jest wymagana także bez obrysu. | jak w kresce |
 
-Położenie i rozmiar dotyczą środka linii, więc na zewnątrz wystaje połowa jej grubości. Gotowy kształt przychodzi do innych
+Położenie i rozmiar dotyczą środka linii, więc na zewnątrz wystaje połowa jej grubości. Kształt bez obrysu domyka linia
+w kolorze wypełnienia, gruba na 10 (jedną jednostkę), a `grubosc` nie wpływa wtedy na wygląd. Gotowy kształt przychodzi do innych
 dopiero w `zmiana`: `punkty` i `porzuc` są tylko dla kresek.
 
 ### Obraz
