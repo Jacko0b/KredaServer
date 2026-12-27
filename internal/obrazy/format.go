@@ -27,12 +27,12 @@ func sprawdzObraz(plik io.ReadSeeker) (string, error) {
 	if int64(wymiary.Width)*int64(wymiary.Height) > maksPikseli {
 		return "", ErrZaDuzoPikseli
 	}
-	zMiejscem, err := maMiejsceZdjecia(plik, format)
+	zGPS, err := maGPS(plik, format)
 	if err != nil {
-		return "", fmt.Errorf("szukanie miejsca zdjęcia: %w", err)
+		return "", fmt.Errorf("szukanie danych GPS: %w", err)
 	}
-	if zMiejscem {
-		return "", ErrZMiejscem
+	if zGPS {
+		return "", ErrZGPS
 	}
 	return "image/" + format, nil
 }

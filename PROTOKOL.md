@@ -110,16 +110,18 @@ Plik obrazu idzie przez HTTP, a na tablicy pokazuje go [element „obraz”](#ob
 |---|---|
 | 204 | obraz jest na tej tablicy, także wtedy, gdy był na niej wcześniej |
 | 400 | skrót nie zgadza się z treścią albo treść nie dotarła w całości |
-| 404 | osoba nie jest członkiem albo straciła prawo, zanim obraz został dodany |
+| 404 | osoba nie jest członkiem albo straciła prawo, zanim obraz został dodany, także przez koniec sesji w trakcie wysyłania |
 | 413 | plik ma ponad 10 MB (10 485 760 bajtów) |
 | 415 | to nie jest PNG, JPEG, WebP ani GIF. SVG też nie jest przyjmowany. |
 | 422 | obraz ma ponad 50 milionów pikseli albo plik zawiera dane o miejscu zrobienia zdjęcia |
 | 429 | ta osoba wysyła już 4 obrazy naraz, licząc wszystkie tablice |
-| 507 | obrazy na serwerze zajęłyby razem ponad 5 GB. Liczą się też te, które właśnie przychodzą. Plik mniejszy niż 4 KB liczy się jak 4 KB. |
+| 507 | obrazy na serwerze zajęłyby razem ponad 5 GB. Liczą się też te, które właśnie przychodzą. Plik mniejszy niż 4 KB liczy się jak 4 KB. Miejsce rezerwuje każde wysyłanie, także pliku, który już jest na serwerze. |
 
 - Najpierw serwer sprawdza prawo, zapowiedziany rozmiar (`Content-Length`), liczbę wysyłań i miejsce, a dopiero potem odbiera
   treść. Bez `Content-Length` rezerwuje 10 MB. Po odmowie przed odebraniem treści zamyka połączenie, więc odpowiedź może nie
   dotrzeć. Dlatego przeglądarka sama sprawdza rozmiar przed wysłaniem.
+- Na całe żądanie jest minuta. Potem serwer przerywa odbieranie i obraz nie zostaje dodany, więc 10 MB wymaga łącza, które
+  wysyła co najmniej 1,4 Mb/s.
 - Dane o miejscu to wskazanie na dane GPS w EXIF pliku JPEG, PNG lub WebP oraz `GPSLatitude` w nieskompresowanym XMP.
   Odrzucany jest cały plik, bo te dane ma usunąć przeglądarka, zanim policzy skrót.
 - Z obrazu serwer czyta tylko nagłówki i go nie rozpakowuje. Przyjęty plik może więc być dalej uszkodzony.

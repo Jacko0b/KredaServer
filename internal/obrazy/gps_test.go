@@ -41,7 +41,7 @@ func blokWebP(typ string, tresc []byte) []byte {
 	return append(append(b, tresc...), make([]byte, len(tresc)%2)...)
 }
 
-func TestMiejsceZdjecia(t *testing.T) {
+func TestGPS(t *testing.T) {
 	zGPS := exif(binary.LittleEndian, 0, obrot, znacznikGPS)
 	bezGPS := exif(binary.BigEndian, 0, obrot)
 	app1 := func(tresc []byte) []byte { return segmentJPEG(0xE1, append([]byte("Exif\x00\x00"), tresc...)) }
@@ -75,7 +75,7 @@ func TestMiejsceZdjecia(t *testing.T) {
 		"nic":                           {"gif", []byte("GIF89a"), false},
 		"blok dłuższy niż reszta pliku": {"png", png(blokPNG("IDAT", daneObrazu)[:12]), false},
 	} {
-		jest, err := maMiejsceZdjecia(bytes.NewReader(p.plik), p.format)
+		jest, err := maGPS(bytes.NewReader(p.plik), p.format)
 		if err != nil || jest != p.chce {
 			t.Errorf("%s: znaleziono=%t i błąd %v, a miało być %t", nazwa, jest, err, p.chce)
 		}

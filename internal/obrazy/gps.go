@@ -39,7 +39,7 @@ var budowy = map[string]budowa{
 	"webp": {12, nastepnyWebP},
 }
 
-func maMiejsceZdjecia(plik io.ReadSeeker, format string) (bool, error) {
+func maGPS(plik io.ReadSeeker, format string) (bool, error) {
 	if _, err := plik.Seek(0, io.SeekStart); err != nil {
 		return false, err
 	}

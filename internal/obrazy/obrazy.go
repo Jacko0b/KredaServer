@@ -33,7 +33,7 @@ var (
 	ErrZaDuzy          = errors.New("za duży plik")
 	ErrZaDuzoPikseli   = errors.New("za dużo pikseli")
 	ErrNieObraz        = errors.New("to nie jest obraz w przyjmowanym formacie")
-	ErrZMiejscem       = errors.New("plik mówi, gdzie zrobiono zdjęcie")
+	ErrZGPS            = errors.New("plik mówi, gdzie zrobiono zdjęcie")
 	ErrZaDuzoNaraz     = errors.New("za dużo obrazów wysyłanych naraz")
 	ErrBrakMiejsca     = errors.New("nie ma miejsca na następne obrazy")
 	ErrNiedokonczony   = errors.New("treść nie dotarła w całości")

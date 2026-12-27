@@ -23,7 +23,7 @@ var odmowyObrazu = []struct {
 	{obrazy.ErrZaDuzy, http.StatusRequestEntityTooLarge, "Plik jest za duży. Może mieć najwyżej 10 MB."},
 	{obrazy.ErrNieObraz, http.StatusUnsupportedMediaType, "To nie jest obraz PNG, JPEG, WebP ani GIF"},
 	{obrazy.ErrZaDuzoPikseli, http.StatusUnprocessableEntity, "Obraz ma za dużo pikseli. Może mieć najwyżej 50 milionów."},
-	{obrazy.ErrZMiejscem, http.StatusUnprocessableEntity, "Plik zawiera dane o miejscu zrobienia zdjęcia (GPS). Usuń je i wyślij go ponownie."},
+	{obrazy.ErrZGPS, http.StatusUnprocessableEntity, "Plik zawiera dane o miejscu zrobienia zdjęcia (GPS). Usuń je i wyślij go ponownie."},
 	{obrazy.ErrZaDuzoNaraz, http.StatusTooManyRequests, "Wysyłasz za dużo obrazów naraz. Poczekaj, aż poprzednie się wyślą."},
 	{obrazy.ErrBrakMiejsca, http.StatusInsufficientStorage, "Na serwerze nie ma już miejsca na obrazy"},
 }
