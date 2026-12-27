@@ -262,7 +262,9 @@ element przychodzi jako `dodaj`, w całości i z dawną `kolejnosc`, więc może
   {"operacja": "usun", "id": "7f1f3a52-3c0e-4b3f-8d57-52f5f0a3c9de"}]}
 ```
 
-**`potwierdzenie`**: lista autora jest w bazie. Autor nie dostaje jej jako `zmiana`. `kolejnosc` podaje miejsce
+**`potwierdzenie`**: lista autora jest w bazie. Autor nie dostaje jej jako `zmiana`, oprócz strzałek, które serwer sam
+[dopasował](#przypięte-końce): te przychodzą tuż przed potwierdzeniem, a `wersja` tej wiadomości jest jeszcze poprzednia, bo reszta listy
+jest znana dopiero z potwierdzenia. `kolejnosc` podaje miejsce
 elementów z listy, które po niej są na tablicy, więc po samym usuwaniu jest pusta. Przywracany element, którego w niej nie
 ma, nie wrócił, przesuwanego nie ma już na tablicy, a [cofnięcie kolejności](#kolejność) nie miało czego cofnąć. Całego pola
 brakuje tylko po ponownym wysłaniu tej samej listy.
@@ -387,7 +389,7 @@ Serwer pamięta dla każdej osoby i tablicy środek ostatniego widoku i przybli�
   z porcjami kawałków. Wiadomość liczy się przy każdej karcie osobno, do końca wysyłania.
 - Gdy elementy przywrócone jedną listą zajmują ponad 1 MB, serwer rozłącza inne karty, które na nie patrzą. Po powrocie karta
   dostaje je w porcjach kawałków.
-- Serwer zapisuje i rozsyła naraz najwyżej 2 listy, które coś przywracają, przesuwają lub zmieniają kolejność, na wszystkich
+- Serwer zapisuje i rozsyła naraz najwyżej 2 listy, które robią coś więcej niż dodanie całych elementów, na wszystkich
   tablicach razem. Następne czekają na swoją kolej.
 - Gdy na kartę czeka więcej niż 64 KB, przepadają jej `punkty`, `porzuc`, `laser`, `kursor`, `widok` i `puls`. Ponad 1 MB serwer ją rozłącza.
   Gdy limit przekracza osoba, traci tę swoją kartę, która najdłużej nie odebrała żadnej całej wiadomości. Gdy przekracza go serwer,
@@ -461,6 +463,8 @@ Przeglądarka wysyła listę zmian jako jedną [wiadomość](#rozmowa-na-żywo):
   więc przy zmianie kolejności każdy kawałek dwa razy. Operacja, która nic nie robi, liczy się jak jeden. Element
   w więcej niż 64 kawałkach liczy się jak w jednym, a zmieniany kilka razy liczy się za każdym razem. Większa lista jest
   odrzucana w całości, więc trzeba ją podzielić.
+- Do obu limitów liczą się też strzałki [przypięte](#przypięte-końce) do elementów z listy. Każde przypięcie to jeden wpis, a dopasowana
+  strzałka jeszcze jej stare i nowe kawałki.
 - Wygląd elementów, które jedna lista przesuwa lub którym zmienia kolejność, zajmuje razem najwyżej 512 KB, bo serwer czyta
   go z bazy i rozsyła. Element przestawiany kilka razy liczy się za każdym razem. Większa lista też jest odrzucana w całości.
 
@@ -475,7 +479,7 @@ autora. Obrys każdego elementu, razem z grubością linii, musi leżeć w zakre
 
 - `x` i `y` to nowe miejsce punktu początkowego elementu, a nie odcinek. Dlatego z dwóch przesunięć naraz
   [wygrywa późniejsze](https://github.com/Jacko0b/KredaEnvironment/blob/rozwoj/docs/decyzje.md), zamiast się sumować.
-- Zmienia się tylko położenie. Wygląd, kolejność i autor zostają.
+- Zmienia się tylko położenie. Wygląd, kolejność i autor zostają. Przypięte końce strzałek [zostają przy swoich celach](#przypięte-końce).
 - Jedno przesunięcie zajmuje około 91 bajtów, więc w wiadomości mieści się ich około 700, choćby kreski były długie. Całych
   kresek w `zmien` mieści się od 80 do 190.
 
@@ -554,7 +558,8 @@ Prosta linia z grotem na wybranych końcach. Linia bez grotów to ten sam rodzaj
 
 ```json
 {"id": "e0a4f0d2-6c1b-4f57-8a3e-2b9d7c5f1a60", "rodzaj": "strzalka", "x": 1200, "y": -340, "dx": 640, "dy": -480,
- "groty": "koniec", "kolor": "#000000", "grubosc": 30, "krycie": 100}
+ "groty": "koniec", "kolor": "#000000", "grubosc": 30, "krycie": 100,
+ "przypiecia": {"koniec": {"element": "5c60f693-bef5-4e01-9d3b-a5e2f4c1b0d7", "x": 0, "y": 0.5}}}
 ```
 
 | Pole | Znaczenie | Zakres |
@@ -563,6 +568,7 @@ Prosta linia z grotem na wybranych końcach. Linia bez grotów to ten sam rodzaj
 | `dx`, `dy` | droga od początku do końca. Same zera dają kropkę. | koniec jak `x` i `y` |
 | `groty` | `brak`, `poczatek`, `koniec` albo `oba` | |
 | `kolor`, `grubosc`, `krycie` | wygląd linii i grotu | jak w kresce |
+| `przypiecia` | [przypięte końce](#przypięte-końce): `poczatek`, `koniec` albo oba. Bez pola oba końce są wolne. | `x` i `y` od 0 do 1 |
 
 - Grot to pełny trójkąt z czubkiem dokładnie w końcu linii. Jego długość i szerokość to 3 × `grubosc` + 60.
 - Gdy grot byłby dłuższy niż 0,4 odległości końców, przeglądarka rysuje grot i linię w skali, w której ma dokładnie tyle.
@@ -570,6 +576,22 @@ Prosta linia z grotem na wybranych końcach. Linia bez grotów to ten sam rodzaj
   długości ani kierunku.
 
 Do innych strzałka przychodzi tak jak [kształt](#kształt), dopiero gotowa.
+
+#### Przypięte końce
+
+Przypięty koniec leży na obrysie kształtu i idzie za nim. `element` to ten kształt, a `x` i `y` to miejsce: część jego szerokości
+i wysokości, liczona od lewego górnego rogu. Koniec leży dokładnie w punkcie `x` + zaokrąglone (`x` przypięcia × `szerokosc`),
+i tak samo w pionie. Czy to miejsce jest na obrysie, serwer nie sprawdza.
+
+- **Położenie liczy serwer**, po wszystkich zmianach listy, w tej samej transakcji. Kolejność zmian na liście nie ma więc znaczenia,
+  a `x`, `y`, `dx` i `dy` przysłane razem z przypięciem ustępują miejscu na obrysie. Drugi, wolny koniec stoi.
+- Dopasowana strzałka dostaje nową `wersja` i przychodzi jako `zmien` do wszystkich, którzy na nią patrzą, [także do autora
+  listy](#od-serwera).
+- `przesun` samej strzałki rusza tylko jej wolny koniec. Odpina dopiero `zmien` bez tego przypięcia.
+- Przypiąć można tylko do kształtu z tej samej tablicy, także dodanego na tej samej liście. Inny `element` odrzuca całą listę.
+- **Usunięcie kształtu** zostawia koniec w miejscu, a strzałka przychodzi już bez tego przypięcia. [Przywrócenie](#przywracanie)
+  kształtu przypina ją z powrotem, jeśli końca nikt w tym czasie nie ruszył. Przypięcie do kształtu, który ktoś właśnie usunął, nie
+  jest błędem: strzałka zapisuje się z wolnym końcem.
 
 ### Obraz
 
