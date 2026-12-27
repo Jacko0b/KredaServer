@@ -100,6 +100,7 @@ func doZapisu(tablica uuid.UUID, autor int64, lista protokol.ListaZmian) magazyn
 		l.Zmiany = append(l.Zmiany, magazyn.Zmiana{
 			Operacja: magazyn.Operacja(z.Operacja),
 			Miejsce:  magazyn.Punkt(z.Miejsce),
+			Lista:    z.Lista,
 			Element: magazyn.Element{
 				ID:     z.Element.ID,
 				Rodzaj: z.Element.Rodzaj,

@@ -175,6 +175,36 @@ func TestPrzesunietyElementInniDostajaWCalosci(t *testing.T) {
 	}
 }
 
+func TestZmianaKolejnosciDocieraDoInnychIDajeSieCofnac(t *testing.T) {
+	t.Parallel()
+	p, przepustka := nowePokoje(t)
+	autor, oglada := polacz(t, p, przepustka), polacz(t, p, przepustka)
+	oglada.wyslij(patrzTu)
+	oglada.odbierz("kawalek")
+	id, podSpod := uuid.NewV4(), uuid.NewV4()
+	autor.wyslij(fmt.Sprintf(`{"typ":"zmiana","id":%q,"zmiany":[%s]}`, uuid.NewV4(), dodanaKreska(id, 5000, "[7,8]")))
+	autor.odbierz("potwierdzenie")
+	oglada.odbierz("zmiana")
+
+	for _, krok := range []struct {
+		wiadomosc string
+		chce      int64
+	}{
+		{fmt.Sprintf(`{"typ":"zmiana","id":%q,"zmiany":[{"operacja":"podSpod","id":%q}]}`, podSpod, id), -1},
+		{fmt.Sprintf(`{"typ":"zmiana","id":%q,"zmiany":[{"operacja":"cofnijKolejnosc","id":%q,"lista":%q}]}`, uuid.NewV4(), id, podSpod), 1},
+	} {
+		autor.wyslij(krok.wiadomosc)
+		if kolejnosc := autor.odbierz("potwierdzenie").Kolejnosc; len(kolejnosc) != 1 || kolejnosc[id.String()] != krok.chce {
+			t.Errorf("kolejność to %v, a miała podać tylko %s na miejscu %d", kolejnosc, id, krok.chce)
+		}
+		zmiany := oglada.odbierz("zmiana").Zmiany
+		if len(zmiany) != 1 || zmiany[0].Operacja != "zmien" || zmiany[0].Element.Kolejnosc != krok.chce ||
+			fmt.Sprint(zmiany[0].Element.Przesuniecia) != "[[7 8]]" {
+			t.Errorf("zmiany %+v, a miała być cała kreska na miejscu %d", zmiany, krok.chce)
+		}
+	}
+}
+
 func TestOdrzuconePrzesuniecieMowiCzyListaJestZaDuza(t *testing.T) {
 	t.Parallel()
 	p, przepustka := nowePokoje(t)
