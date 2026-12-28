@@ -102,10 +102,10 @@ func (z *zapisListy) zapiszPrzypiecia(ctx context.Context, e Element) error {
 
 // dopasujStrzalki po wszystkich zmianach listy przesuwa przypięte końce na obrysy celów. Dzięki temu nie ma znaczenia,
 // czy lista najpierw rusza cel, czy strzałkę. Każde znalezione przypięcie liczy się do kosztu listy. Zwraca skutki tylko dla
-// zmienionych strzałek.
+// zmienionych i przywróconych strzałek.
 func (z *zapisListy) dopasujStrzalki(ctx context.Context) ([]Skutek, error) {
 	skutkiZmian := len(z.skutki)
-	// Strzałki i to, czy trzeba je pokazać na nowo także wtedy, gdy się nie ruszą.
+	// Strzałki i to, czy trzeba je pokazać na nowo także wtedy, gdy się nie ruszą, bo ich cel zniknął albo wrócił.
 	odswiez := map[uuid.UUID]bool{}
 	var strzalki []uuid.UUID
 	wrocily := map[uuid.UUID]bool{}
@@ -141,7 +141,8 @@ func odczytajID(wiersz *sql.Rows) (id uuid.UUID, err error) {
 	return id, err
 }
 
-// dopasuj zapisuje strzałkę od nowa, gdy jej końce nie leżą na celach albo gdy trzeba ją odświeżyć.
+// dopasuj zapisuje strzałkę od nowa, gdy jej końce nie leżą na celach albo gdy trzeba ją odświeżyć. Przywróconą na tej samej
+// liście, która leży na miejscu, tylko oddaje.
 func (z *zapisListy) dopasuj(ctx context.Context, id uuid.UUID, odswiez bool, wrocily map[uuid.UUID]bool) error {
 	var od, do Punkt
 	var o Obrys
@@ -157,8 +158,16 @@ func (z *zapisListy) dopasuj(ctx context.Context, id uuid.UUID, odswiez bool, wr
 		return err
 	}
 	noweOd, noweDo, err := z.konceNaCelach(ctx, id, od, do, wrocily)
-	if err != nil || (!odswiez && noweOd == od && noweDo == do) {
+	if err != nil {
 		return err
+	}
+	if noweOd == od && noweDo == do {
+		if wrocily[id] {
+			return z.oddajPrzywrocona(ctx, id)
+		}
+		if !odswiez {
+			return nil
+		}
 	}
 	// Obrys wystaje poza końce tak samo przy każdej długości i kierunku.
 	zapas := min(od.X, do.X) - o.X0
@@ -168,6 +177,18 @@ func (z *zapisListy) dopasuj(ctx context.Context, id uuid.UUID, odswiez bool, wr
 		WHERE tablica = ? AND id = ?`,
 		min(noweOd.X, noweDo.X)-zapas, min(noweOd.Y, noweDo.Y)-zapas, max(noweOd.X, noweDo.X)+zapas, max(noweOd.Y, noweDo.Y)+zapas,
 		z.wersja, noweOd.X, noweOd.Y, noweDo.X-noweOd.X, noweDo.Y-noweOd.Y, z.tablica, id)
+}
+
+// oddajPrzywrocona dopisuje do skutków strzałkę, która wróciła i leży na miejscu. Autor listy musi ją dostać, bo gdy jej nie
+// było, jej cel mógł zniknąć albo wrócić, a po zmianie strzałki bez znanego mu przypięcia odpiąłby ją wszystkim. Kawałki
+// zapisało już przywroc: drugi zapis podwoiłby koszt i cofnięcie dużego usunięcia przekroczyłoby limit.
+func (z *zapisListy) oddajPrzywrocona(ctx context.Context, id uuid.UUID) error {
+	e, err := z.zmienZapisany(ctx, id, ustawWersje, z.wersja, z.tablica, id)
+	if err != nil {
+		return err
+	}
+	z.skutki = append(z.skutki, Skutek{Kolejnosc: e.Kolejnosc, Kawalki: e.Obrys.Kawalki(), ZBazy: &e})
+	return nil
 }
 
 // celKonca to przypięcie jednego końca razem z położeniem celu.

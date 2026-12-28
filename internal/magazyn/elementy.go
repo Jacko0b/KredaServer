@@ -36,6 +36,8 @@ const zostawSlady = `
 		WHERE tablica = ? AND element = ? AND odszedl IS NULL
 		RETURNING kawalek`
 
+const ustawWersje = "UPDATE elementy SET wersja = ? WHERE tablica = ? AND id = ?"
+
 const nieUsuniety = `
 			AND NOT EXISTS (SELECT 1 FROM usuniete AS u WHERE u.tablica = elementy.tablica AND u.element = elementy.id)`
 
@@ -100,8 +102,8 @@ type Lista struct {
 type Zapis struct {
 	Wersja int64    // wersja tablicy po tej liście
 	Skutki []Skutek // po jednym na zmianę, w tej samej kolejności. Pusty, gdy zmiana nie miała czego zmienić.
-	// Dopasowane to strzałki, które serwer zmienił sam, po wszystkich zmianach listy, bo ruszył się ich cel. Autor
-	// listy też o nich nie wie. Wszystkie mają ZBazy.
+	// Dopasowane to strzałki, które serwer zmienił sam, po wszystkich zmianach listy, bo ruszył się ich cel, oraz przywrócone
+	// na niej strzałki z wpisem o przypięciu. Autor listy nie zna ich stanu. Wszystkie mają ZBazy.
 	Dopasowane []Skutek
 	// BezWygladu znaczy, że przywrócone elementy zajmują za dużo, więc ich wygląd trzeba odczytać z kawałków.
 	BezWygladu bool
@@ -320,7 +322,7 @@ func (z *zapisListy) przywroc(ctx context.Context, id uuid.UUID) error {
 		z.pomin()
 		return nil
 	}
-	e, err := z.zmienZapisany(ctx, id, "UPDATE elementy SET wersja = ? WHERE tablica = ? AND id = ?", z.wersja, z.tablica, id)
+	e, err := z.zmienZapisany(ctx, id, ustawWersje, z.wersja, z.tablica, id)
 	if err != nil {
 		return err
 	}

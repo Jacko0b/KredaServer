@@ -263,11 +263,11 @@ element przychodzi jako `dodaj`, w całości i z dawną `kolejnosc`, więc może
 ```
 
 **`potwierdzenie`**: lista autora jest w bazie. Autor nie dostaje jej jako `zmiana`, oprócz strzałek, które serwer sam
-[dopasował](#przypięte-końce): te przychodzą tuż przed potwierdzeniem, a `wersja` tej wiadomości jest jeszcze poprzednia, bo
-reszta listy jest znana dopiero z potwierdzenia. `kolejnosc` podaje miejsce elementów z listy, które po niej są na tablicy,
-więc po samym usuwaniu jest pusta. Przywracany element, którego w niej nie ma, nie wrócił, przesuwanego nie ma już
-na tablicy, a [cofnięcie kolejności](#kolejność) nie miało czego cofnąć. Całego pola brakuje tylko po ponownym wysłaniu
-tej samej listy.
+[dopasował](#przypięte-końce), i przywróconych, które mają lub miały przypięcie: te przychodzą tuż przed potwierdzeniem,
+a `wersja` tej wiadomości jest jeszcze poprzednia, bo reszta listy jest znana dopiero z potwierdzenia. `kolejnosc` podaje
+miejsce elementów z listy, które po niej są na tablicy, więc po samym usuwaniu jest pusta. Przywracany element, którego w niej
+nie ma, nie wrócił, przesuwanego nie ma już na tablicy, a [cofnięcie kolejności](#kolejność) nie miało czego cofnąć. Całego pola
+brakuje tylko po ponownym wysłaniu tej samej listy.
 
 ```json
 {"typ": "potwierdzenie", "id": "0b0e7c5e-8f0a-4d0e-9a53-0d7f2f0c8a11", "wersja": 43,
@@ -464,7 +464,7 @@ Przeglądarka wysyła listę zmian jako jedną [wiadomość](#rozmowa-na-żywo):
   w więcej niż 64 kawałkach liczy się jak w jednym, a zmieniany kilka razy liczy się za każdym razem. Większa lista jest
   odrzucana w całości, więc trzeba ją podzielić.
 - Do obu limitów liczą się też strzałki [przypięte](#przypięte-końce) do elementów z listy. Każde przypięcie to jeden wpis, a dopasowana
-  strzałka jeszcze jej stare i nowe kawałki.
+  strzałka jeszcze jej stare i nowe kawałki. Przywrócona, która już leży na miejscu, kosztuje tyle co każdy przywrócony element.
 - Wygląd elementów, które jedna lista przesuwa lub którym zmienia kolejność, zajmuje razem najwyżej 512 KB, bo serwer czyta
   go z bazy i rozsyła. Element przestawiany kilka razy liczy się za każdym razem. Większa lista też jest odrzucana w całości.
 
@@ -587,6 +587,8 @@ i tak samo w pionie. Czy to miejsce jest na obrysie, serwer nie sprawdza.
   a `x`, `y`, `dx` i `dy` przysłane razem z przypięciem ustępują miejscu na obrysie. Drugi, wolny koniec stoi.
 - Dopasowana strzałka dostaje nową `wersja` i przychodzi jako `zmien` do wszystkich, którzy na nią patrzą, [także do autora
   listy](#od-serwera).
+- **Przywrócona strzałka**, która ma przypięcie albo miała je przed usunięciem, przychodzi tak samo, także do autora listy i także
+  wtedy, gdy się nie ruszyła. Gdy jej nie było, jej kształt mógł zniknąć albo wrócić, a autor nie dowiedział się, co to z nią zrobiło.
 - `przesun` samej strzałki rusza tylko jej wolny koniec. Odpina dopiero `zmien` bez tego przypięcia.
 - Przypiąć można tylko do kształtu z tej samej tablicy, także dodanego na tej samej liście. Inny `element` odrzuca całą listę.
 - **Usunięcie kształtu** zostawia koniec w miejscu, a strzałka przychodzi już bez tego przypięcia. [Przywrócenie](#przywracanie)

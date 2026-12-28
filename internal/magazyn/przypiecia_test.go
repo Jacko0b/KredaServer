@@ -247,3 +247,67 @@ func TestPrzypieciaZnikajaZDawnoUsunietymiPorcjami(t *testing.T) {
 		}
 	})
 }
+
+// Autor listy, która przywraca strzałkę, mógł jej nie widzieć, gdy ktoś ruszał jej cel, więc nie wie, czy jest przypięta.
+func TestPrzywroconaStrzalkaWracaDoAutoraZTymCoMaBaza(t *testing.T) {
+	const kuba, ola = 1, 2
+	od, do := Punkt{100, 100}, Punkt{1000, 1100}
+	for nazwa, celWraca := range map[string]bool{"cel wrócił, gdy jej nie było": true, "cel zniknął, gdy jej nie było": false} {
+		t.Run(nazwa, func(t *testing.T) {
+			m := otworz(t, nowyFolder(t))
+			id := DodajTablice(t, m)
+			cel := ksztaltW(uuid.NewV4(), 1000, 1000, 200, 200)
+			przypiecia := przypietyKoniec(cel.ID, 0, 0.5)
+			s := strzalkaMiedzy(od, do, przypiecia)
+			usunCel, usunStrzalke := listaOsoby(id, kuba, operacje(Usun, cel)...), listaOsoby(id, ola, operacje(Usun, s)...)
+			zapiszListy(t, m, listaOsoby(id, kuba, dodania(cel, s)...))
+			if celWraca {
+				zapiszListy(t, m, usunCel, usunStrzalke, listaOsoby(id, kuba, operacje(Dodaj, cel)...))
+			} else {
+				zapiszListy(t, m, usunStrzalke, usunCel)
+				przypiecia = nil
+			}
+
+			zapis, err := m.Zapisz(t.Context(), listaOsoby(id, ola, operacje(Dodaj, s)...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			sprawdzStrzalke(t, m, id, s.ID, "po przywróceniu", od, do, przypiecia)
+			if len(zapis.Dopasowane) != 1 || !reflect.DeepEqual(*zapis.Dopasowane[0].ZBazy, zawartosc(t, m, id)[s.ID]) {
+				t.Errorf("dopasowane %+v, a miała być sama strzałka, taka jak w bazie", zapis.Dopasowane)
+			}
+		})
+	}
+}
+
+func TestCofniecieUsunieciaWieluDlugichStrzalekMiesciSieWLimicie(t *testing.T) {
+	const ile = 400 // przesunięcie tylu strzałek po 4 kawałki, razem z przywróceniem, przekroczyłoby limit
+	for nazwa, zCelem := range map[string]bool{"same strzałki": false, "razem z celem": true} {
+		t.Run(nazwa, func(t *testing.T) {
+			m := otworz(t, nowyFolder(t))
+			id := DodajTablice(t, m)
+			cel := ksztaltW(uuid.NewV4(), 100, 100, 100, 100)
+			var strzalki []Element
+			for range ile {
+				strzalki = append(strzalki, strzalkaMiedzy(Punkt{35_000, 100}, Punkt{100, 100}, przypietyKoniec(cel.ID, 0, 0)))
+			}
+			if kawalki := strzalki[0].Obrys.Kawalki(); len(kawalki) != 4 {
+				t.Fatalf("strzałka leży w kawałkach %v, a miała w czterech", kawalki)
+			}
+			zapiszListy(t, m, listaOsoby(id, 1, dodania(cel)...), listaOsoby(id, 1, dodania(strzalki...)...))
+			usuwane := strzalki
+			if zCelem {
+				usuwane = append([]Element{cel}, strzalki...)
+			}
+			zapiszListy(t, m, listaOsoby(id, 1, operacje(Usun, usuwane...)...))
+
+			zapis, err := m.Zapisz(t.Context(), listaOsoby(id, 1, operacje(Dodaj, usuwane...)...))
+			if err != nil {
+				t.Fatalf("cofnięcie usunięcia: %v", err)
+			}
+			if len(zapis.Dopasowane) != ile {
+				t.Errorf("autor dostał %d strzałek, a miał dostać %d", len(zapis.Dopasowane), ile)
+			}
+		})
+	}
+}
