@@ -57,7 +57,7 @@ func TestDostepDoWszystkichAdresow(t *testing.T) {
 		"POST /api/logowanie", wylogowanie, "GET /api/tablice", "POST /api/tablice", "GET /api/tablice/{id}",
 		"PATCH /api/tablice/{id}",
 		"GET /api/tablice/{id}/ws",
-		"GET /api/tablice/{id}/obrazy/{skrot}", "PUT /api/tablice/{id}/obrazy/{skrot}",
+		"POST /api/tablice/{id}/obrazy", "GET /api/tablice/{id}/obrazy/{skrot}", "PUT /api/tablice/{id}/obrazy/{skrot}",
 		"POST /api/konta", "POST /api/dolaczenie",
 		"GET /api/tablice/{id}/zaproszenia", "POST /api/tablice/{id}/zaproszenia",
 		"DELETE /api/tablice/{id}/zaproszenia/{zaproszenie}",
