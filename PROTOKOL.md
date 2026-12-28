@@ -596,7 +596,8 @@ i tak samo w pionie. Czy to miejsce jest na obrysie, serwer nie sprawdza.
 - Przypiąć można tylko do kształtu z tej samej tablicy, także dodanego na tej samej liście. Inny `element` odrzuca całą listę.
 - **Usunięcie kształtu** zostawia koniec w miejscu, a strzałka przychodzi już bez tego przypięcia. [Przywrócenie](#przywracanie)
   kształtu przypina ją z powrotem, jeśli końca nikt w tym czasie nie ruszył. Przypięcie do kształtu, który ktoś właśnie usunął, nie
-  jest błędem: strzałka zapisuje się z wolnym końcem.
+  jest błędem: strzałka zapisuje się z wolnym końcem. „Ruszył” znaczy tu, że koniec nie leży w miejscu przypięcia. Strzałka usunięta
+  przed przesunięciem i usunięciem kształtu, a przywrócona przed nim, też zostaje więc wolna.
 
 ### Obraz
 
