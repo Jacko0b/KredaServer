@@ -18,6 +18,11 @@ const (
 	rodzajCelu     = "ksztalt" // jedyny rodzaj, do którego obrysu można przypiąć koniec
 )
 
+// kosztSprawdzenia dolicza się do kosztu listy za każdą strzałkę, także nieruszoną i usuniętą, bo odczyt jej i jej celów zajmuje
+// zapisującego dłużej niż jeden wpis w kawałku. Z tą wartością przesunięcie kształtu z największą liczbą strzałek trwa podobnie
+// długo co wiadomość pełna przesunięć.
+const kosztSprawdzenia = 4
+
 // KoniecStrzalki to nazwa jednego z dwóch końców.
 type KoniecStrzalki string
 
@@ -101,8 +106,8 @@ func (z *zapisListy) zapiszPrzypiecia(ctx context.Context, e Element) error {
 }
 
 // dopasujStrzalki po wszystkich zmianach listy przesuwa przypięte końce na obrysy celów. Dzięki temu nie ma znaczenia,
-// czy lista najpierw rusza cel, czy strzałkę. Każde znalezione przypięcie liczy się do kosztu listy. Zwraca skutki tylko dla
-// zmienionych i przywróconych strzałek.
+// czy lista najpierw rusza cel, czy strzałkę. Do kosztu listy liczy się każde znalezione przypięcie i każda sprawdzona strzałka.
+// Zwraca skutki tylko dla zmienionych i przywróconych strzałek.
 func (z *zapisListy) dopasujStrzalki(ctx context.Context) ([]Skutek, error) {
 	skutkiZmian := len(z.skutki)
 	// Strzałki i to, czy trzeba je pokazać na nowo także wtedy, gdy się nie ruszą, bo ich cel zniknął albo wrócił.
@@ -126,6 +131,9 @@ func (z *zapisListy) dopasujStrzalki(ctx context.Context) ([]Skutek, error) {
 		}
 	}
 	for _, id := range strzalki {
+		if z.wpisy += kosztSprawdzenia; z.zaDuzo() {
+			return nil, ErrZaDuzaLista
+		}
 		if err := z.dopasuj(ctx, id, odswiez[id], wrocily); err != nil {
 			return nil, err
 		}

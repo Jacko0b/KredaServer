@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -186,38 +187,78 @@ func TestZlyCelOdrzucaListe(t *testing.T) {
 	}
 }
 
+// dodajPrzypiete dodaje krótkie strzałki przypięte do lewego górnego rogu celu, porcjami, bo naraz nie zmieściłyby się w limicie.
+func dodajPrzypiete(t *testing.T, m *Magazyn, tablica uuid.UUID, cel Element, ile int) (strzalki []Element) {
+	t.Helper()
+	for range ile {
+		strzalki = append(strzalki, strzalkaMiedzy(Punkt{500, 500}, Punkt{100, 100}, przypietyKoniec(cel.ID, 0, 0)))
+	}
+	for porcja := range slices.Chunk(strzalki, 500) {
+		zapiszListy(t, m, listaOsoby(tablica, 1, dodania(porcja...)...))
+	}
+	return strzalki
+}
+
+// kosztPrzesuniecia to koszt elementu w jednym kawałku: stary i nowy wpis. Strzałka kosztuje jeszcze szukanie i sprawdzenie.
+const kosztPrzesuniecia = 2
+
 func TestStrzalkiCeluLiczaSieDoLimituListy(t *testing.T) {
 	m := otworz(t, nowyFolder(t))
 	id := DodajTablice(t, m)
 	cel := ksztaltW(uuid.NewV4(), 100, 100, 100, 100)
 	zapiszListy(t, m, listaOsoby(id, 1, dodania(cel)...))
-	przypnij := func(ile int) {
-		for ile > 0 {
-			porcja := min(ile, 1000)
-			var strzalki []Element
-			for range porcja {
-				strzalki = append(strzalki, strzalkaMiedzy(Punkt{500, 500}, Punkt{100, 100}, przypietyKoniec(cel.ID, 0, 0)))
-			}
-			zapiszListy(t, m, listaOsoby(id, 1, dodania(strzalki...)...))
-			ile -= porcja
-		}
-	}
 	przesun := func(x int64) error {
 		_, err := m.Zapisz(t.Context(), listaOsoby(id, 1, przesuniecia(Punkt{X: x, Y: 100}, cel)...))
 		return err
 	}
-	// Strzałka w jednym kawałku kosztuje trzy: szukanie, stary i nowy wpis. Tyle samo kształt, bez szukania.
-	przypnij((maksWpisow - 2) / 3)
+	dodajPrzypiete(t, m, id, cel, (maksWpisow-kosztPrzesuniecia)/(1+kosztSprawdzenia+kosztPrzesuniecia))
 	if err := przesun(200); err != nil {
 		t.Errorf("tyle strzałek mieści się w limicie, a jest błąd %v", err)
 	}
-	przypnij(1)
+	dodajPrzypiete(t, m, id, cel, 1)
 	przed := wszystkieElementy(t, m)
 	if err := przesun(300); !errors.Is(err, ErrZaDuzaLista) {
 		t.Errorf("błąd %v, a miał być ErrZaDuzaLista", err)
 	}
 	if !reflect.DeepEqual(wszystkieElementy(t, m), przed) {
 		t.Error("odrzucona lista coś zmieniła")
+	}
+}
+
+// Sprawdzenie strzałki zajmuje zapisującego także wtedy, gdy nie ma w niej czego zmienić.
+func TestStrzalkiKtorychNieTrzebaRuszacTezLiczaSieDoLimitu(t *testing.T) {
+	for nazwa, usuniete := range map[string]bool{"cel zostaje w miejscu": false, "strzałki są usunięte": true} {
+		t.Run(nazwa, func(t *testing.T) {
+			m := otworz(t, nowyFolder(t))
+			id := DodajTablice(t, m)
+			cel := ksztaltW(uuid.NewV4(), 100, 100, 100, 100)
+			zapiszListy(t, m, listaOsoby(id, 1, dodania(cel)...))
+			przypnij := func(ile int) {
+				strzalki := dodajPrzypiete(t, m, id, cel, ile)
+				if usuniete {
+					for porcja := range slices.Chunk(strzalki, 500) {
+						zapiszListy(t, m, listaOsoby(id, 1, operacje(Usun, porcja...)...))
+					}
+				}
+			}
+			przesunWToSamoMiejsce := func() error {
+				_, err := m.Zapisz(t.Context(), listaOsoby(id, 1, przesuniecia(Punkt{100, 100}, cel)...))
+				return err
+			}
+			const najwiecej = (maksWpisow - kosztPrzesuniecia) / (1 + kosztSprawdzenia)
+			przypnij(najwiecej)
+			if err := przesunWToSamoMiejsce(); err != nil {
+				t.Errorf("tyle strzałek mieści się w limicie, a jest błąd %v", err)
+			}
+			przypnij(1)
+			if err := przesunWToSamoMiejsce(); !errors.Is(err, ErrZaDuzaLista) {
+				t.Errorf("o jedną za dużo: błąd %v, a miał być ErrZaDuzaLista", err)
+			}
+			przypnij(maksWpisow - kosztPrzesuniecia - najwiecej - 1) // samo szukanie jeszcze mieści się w limicie
+			if err := przesunWToSamoMiejsce(); !errors.Is(err, ErrZaDuzaLista) {
+				t.Errorf("tuż pod limitem szukania: błąd %v, a miał być ErrZaDuzaLista", err)
+			}
+		})
 	}
 }
 
@@ -280,10 +321,14 @@ func TestPrzywroconaStrzalkaWracaDoAutoraZTymCoMaBaza(t *testing.T) {
 	}
 }
 
-func TestCofniecieUsunieciaWieluDlugichStrzalekMiesciSieWLimicie(t *testing.T) {
-	const ile = 400 // przesunięcie tylu strzałek po 4 kawałki, razem z przywróceniem, przekroczyłoby limit
+func TestCofniecieNajwiekszegoUsunieciaStrzalekMiesciSieWLimicie(t *testing.T) {
+	const kosztUsuniecia = 4 + 1 + kosztSprawdzenia // cztery kawałki, szukanie i sprawdzenie
 	for nazwa, zCelem := range map[string]bool{"same strzałki": false, "razem z celem": true} {
 		t.Run(nazwa, func(t *testing.T) {
+			ile := maksWpisow / kosztUsuniecia
+			if zCelem { // strzałkę znajduje też szukanie celu, a sam cel to jeden kawałek
+				ile = (maksWpisow - 1) / (kosztUsuniecia + 1)
+			}
 			m := otworz(t, nowyFolder(t))
 			id := DodajTablice(t, m)
 			cel := ksztaltW(uuid.NewV4(), 100, 100, 100, 100)

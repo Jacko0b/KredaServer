@@ -124,7 +124,7 @@ type zapisListy struct {
 	autor   int64
 	wersja  int64
 	teraz   int64    // sekundy od 1970 roku
-	wpisy   int      // koszt listy: wpisy w kawałkach wstawione i zamienione w ślady oraz szukanie, które niczego nie znalazło
+	wpisy   int      // koszt listy: wpisy w kawałkach wstawione i zamienione w ślady, szukanie, które niczego nie znalazło, i praca nad strzałkami
 	skutki  []Skutek // najpierw po jednym na zmianę, a po nich dopasowane strzałki
 	ruszone []ruszony
 

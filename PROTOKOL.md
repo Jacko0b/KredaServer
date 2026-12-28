@@ -480,8 +480,9 @@ Przeglądarka wysyła listę zmian jako jedną [wiadomość](#rozmowa-na-żywo):
   więc przy zmianie kolejności każdy kawałek dwa razy. Operacja, która nic nie robi, liczy się jak jeden. Element
   w więcej niż 64 kawałkach liczy się jak w jednym, a zmieniany kilka razy liczy się za każdym razem. Większa lista jest
   odrzucana w całości, więc trzeba ją podzielić.
-- Do obu limitów liczą się też strzałki [przypięte](#przypięte-końce) do elementów z listy. Każde przypięcie to jeden wpis, a dopasowana
-  strzałka jeszcze jej stare i nowe kawałki. Przywrócona, która już leży na miejscu, kosztuje tyle co każdy przywrócony element.
+- Do obu limitów liczą się też strzałki [przypięte](#przypięte-końce) do elementów z listy. Każde znalezione przypięcie to jeden wpis,
+  sprawdzenie strzałki cztery, także gdy zostaje ona w miejscu albo jest usunięta, a dopasowanie jeszcze jej stare i nowe kawałki.
+  Jeden kształt może więc mieć około 580 krótkich strzałek: z większą liczbą nie da się go przesunąć.
 - Wygląd elementów, które jedna lista przesuwa lub którym zmienia kolejność, zajmuje razem najwyżej 512 KB, bo serwer czyta
   go z bazy i rozsyła. Element przestawiany kilka razy liczy się za każdym razem. Większa lista też jest odrzucana w całości.
 
