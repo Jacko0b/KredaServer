@@ -101,8 +101,10 @@ func (z *zapisListy) zapiszPrzypiecia(ctx context.Context, e Element) error {
 }
 
 // dopasujStrzalki po wszystkich zmianach listy przesuwa przypięte końce na obrysy celów. Dzięki temu nie ma znaczenia,
-// czy lista najpierw rusza cel, czy strzałkę. Każde znalezione przypięcie liczy się do kosztu listy.
-func (z *zapisListy) dopasujStrzalki(ctx context.Context) error {
+// czy lista najpierw rusza cel, czy strzałkę. Każde znalezione przypięcie liczy się do kosztu listy. Zwraca skutki tylko dla
+// zmienionych strzałek.
+func (z *zapisListy) dopasujStrzalki(ctx context.Context) ([]Skutek, error) {
+	skutkiZmian := len(z.skutki)
 	// Strzałki i to, czy trzeba je pokazać na nowo także wtedy, gdy się nie ruszą.
 	odswiez := map[uuid.UUID]bool{}
 	var strzalki []uuid.UUID
@@ -111,7 +113,7 @@ func (z *zapisListy) dopasujStrzalki(ctx context.Context) error {
 		wrocily[r.id] = wrocily[r.id] || r.wrocil
 		znalezione, err := zbierz(ctx, z.tx, odczytajID, strzalkiElementu, z.tablica, r.id, maksWpisow+1)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for _, id := range znalezione {
 			if _, znana := odswiez[id]; !znana {
@@ -120,18 +122,18 @@ func (z *zapisListy) dopasujStrzalki(ctx context.Context) error {
 			odswiez[id] = odswiez[id] || (id != r.id && (r.zniknal || r.wrocil))
 		}
 		if z.wpisy += len(znalezione); z.zaDuzo() {
-			return ErrZaDuzaLista
+			return nil, ErrZaDuzaLista
 		}
 	}
 	for _, id := range strzalki {
 		if err := z.dopasuj(ctx, id, odswiez[id], wrocily); err != nil {
-			return err
+			return nil, err
 		}
 		if z.zaDuzo() {
-			return ErrZaDuzaLista
+			return nil, ErrZaDuzaLista
 		}
 	}
-	return nil
+	return append([]Skutek(nil), z.skutki[skutkiZmian:]...), nil
 }
 
 func odczytajID(wiersz *sql.Rows) (id uuid.UUID, err error) {

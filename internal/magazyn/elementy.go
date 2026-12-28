@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 	"uuid"
 )
@@ -122,9 +121,9 @@ type zapisListy struct {
 	lista   uuid.UUID
 	autor   int64
 	wersja  int64
-	teraz   int64 // sekundy od 1970 roku
-	wpisy   int   // koszt listy: wpisy w kawałkach wstawione i zamienione w ślady oraz szukanie, które niczego nie znalazło
-	skutki  []Skutek
+	teraz   int64    // sekundy od 1970 roku
+	wpisy   int      // koszt listy: wpisy w kawałkach wstawione i zamienione w ślady oraz szukanie, które niczego nie znalazło
+	skutki  []Skutek // najpierw po jednym na zmianę, a po nich dopasowane strzałki
 	ruszone []ruszony
 
 	bajtyPrzywroconych, bajtyPrzestawionych int
@@ -154,16 +153,16 @@ func zapiszListe(ctx context.Context, tx *sql.Tx, l Lista, teraz time.Time) (zap
 		}
 	}
 	skutki := z.skutki
-	z.skutki = nil // od teraz zbiera dopasowane strzałki
-	if err := z.dopasujStrzalki(ctx); err != nil {
+	dopasowane, err := z.dopasujStrzalki(ctx)
+	if err != nil {
 		return Zapis{}, z.wpisy, err
 	}
-	if err := dolaczPrzypiecia(ctx, tx, z.tablica, odczytane(skutki, z.skutki)); err != nil {
+	if err := dolaczPrzypiecia(ctx, tx, z.tablica, odczytane(z.skutki)); err != nil {
 		return Zapis{}, z.wpisy, err
 	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO listy (tablica, id, wersja) VALUES (?, ?, ?)", z.tablica, l.ID, z.wersja)
 	zapis = Zapis{
-		Wersja: z.wersja, Skutki: skutki, Dopasowane: z.skutki,
+		Wersja: z.wersja, Skutki: skutki, Dopasowane: dopasowane,
 		BezWygladu: z.bajtyPrzywroconych > maksPrzywroconych,
 	}
 	return zapis, z.wpisy, err
@@ -174,8 +173,8 @@ func (z *zapisListy) zaDuzo() bool {
 }
 
 // odczytane zwraca elementy ze skutków, które mają stan z bazy.
-func odczytane(skutki ...[]Skutek) (elementy []*Element) {
-	for _, skutek := range slices.Concat(skutki...) {
+func odczytane(skutki []Skutek) (elementy []*Element) {
+	for _, skutek := range skutki {
 		if skutek.ZBazy != nil {
 			elementy = append(elementy, skutek.ZBazy)
 		}
