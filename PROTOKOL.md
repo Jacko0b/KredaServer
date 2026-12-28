@@ -263,11 +263,11 @@ element przychodzi jako `dodaj`, w całości i z dawną `kolejnosc`, więc może
 ```
 
 **`potwierdzenie`**: lista autora jest w bazie. Autor nie dostaje jej jako `zmiana`, oprócz strzałek, które serwer sam
-[dopasował](#przypięte-końce): te przychodzą tuż przed potwierdzeniem, a `wersja` tej wiadomości jest jeszcze poprzednia, bo reszta listy
-jest znana dopiero z potwierdzenia. `kolejnosc` podaje miejsce
-elementów z listy, które po niej są na tablicy, więc po samym usuwaniu jest pusta. Przywracany element, którego w niej nie
-ma, nie wrócił, przesuwanego nie ma już na tablicy, a [cofnięcie kolejności](#kolejność) nie miało czego cofnąć. Całego pola
-brakuje tylko po ponownym wysłaniu tej samej listy.
+[dopasował](#przypięte-końce): te przychodzą tuż przed potwierdzeniem, a `wersja` tej wiadomości jest jeszcze poprzednia, bo
+reszta listy jest znana dopiero z potwierdzenia. `kolejnosc` podaje miejsce elementów z listy, które po niej są na tablicy,
+więc po samym usuwaniu jest pusta. Przywracany element, którego w niej nie ma, nie wrócił, przesuwanego nie ma już
+na tablicy, a [cofnięcie kolejności](#kolejność) nie miało czego cofnąć. Całego pola brakuje tylko po ponownym wysłaniu
+tej samej listy.
 
 ```json
 {"typ": "potwierdzenie", "id": "0b0e7c5e-8f0a-4d0e-9a53-0d7f2f0c8a11", "wersja": 43,
