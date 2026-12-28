@@ -1,4 +1,4 @@
-// Testy kształtu: obrys, to, co trafia do zapisu, i granice pól.
+// Testy kształtu: obrys, wypełnienie, to, co trafia do zapisu, i granice pól.
 
 package protokol
 
@@ -20,6 +20,20 @@ func TestKsztaltMaObrysZGrubosciaAWygladTylkoZnanePola(t *testing.T) {
 	}
 	if string(wyglad) != poprawnyKsztalt {
 		t.Errorf("wygląd %s, a miał być %s", wyglad, poprawnyKsztalt)
+	}
+}
+
+func TestKsztaltBezObrysuMaWaskiBrzegIDawnaGrubosc(t *testing.T) {
+	const wypelniony = `{"figura":"kolo","x":10,"y":-20,"szerokosc":300,"wysokosc":0,"grubosc":200,"krycie":100,"wypelnienie":"#99b3ff"}`
+	obrys, wyglad, err := czytajKsztalt([]byte(wypelniony))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if chce := (Obrys{X0: 5, Y0: -25, X1: 315, Y1: -15}); obrys != chce {
+		t.Errorf("obrys %+v, a miał być %+v", obrys, chce)
+	}
+	if string(wyglad) != wypelniony {
+		t.Errorf("wygląd %s, a miał być %s", wyglad, wypelniony)
 	}
 }
 
@@ -47,6 +61,10 @@ func TestGraniceKsztaltu(t *testing.T) {
 		"wysokość null":          {`"wysokosc":0`, `"wysokosc":null`, false},
 		"bez x":                  {`"x":10,`, ``, false},
 		"zły kolor":              {`"#f76c00"`, `"red"`, false},
+		"obrys i wypełnienie":    {`"krycie":100`, `"krycie":100,"wypelnienie":"#99b3ff"`, true},
+		"samo wypełnienie":       {`"kolor":"#f76c00"`, `"wypelnienie":"#99b3ff"`, true},
+		"bez obu kolorów":        {`"kolor":"#f76c00",`, ``, false},
+		"złe wypełnienie":        {`"krycie":100`, `"krycie":100,"wypelnienie":"red"`, false},
 		"bez grubości":           {`"grubosc":5,`, ``, false},
 		"za duże krycie":         {`"krycie":100`, `"krycie":101`, false},
 	} {
