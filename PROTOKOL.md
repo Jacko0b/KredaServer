@@ -604,7 +604,7 @@ Zwykłe znaki, nigdy HTML. Wiersz łamie tylko `\n`.
 |---|---|---|
 | `x`, `y` | lewy górny róg | jak w kresce |
 | `szerokosc`, `wysokosc` | rozmiar prostokąta z tekstem, w dziesiątych częściach jednostki. Mierzy go przeglądarka autora, bo serwer nie zna czcionki. | od 1, a prawy dolny róg jak `x` i `y` |
-| `fragmenty` | części tekstu po kolei, każda z własnym wyglądem | 1–500, razem najwyżej 10 000 znaków Unicode i co najmniej jeden inny niż spacja, tabulator lub nowy wiersz |
+| `fragmenty` | części tekstu po kolei, każda z własnym wyglądem | 1–500, razem najwyżej 10 000 znaków Unicode i co najmniej jeden inny niż biały |
 | `tekst` | treść fragmentu | co najmniej jeden znak, bez znaków sterujących poza `\n` |
 | `rozmiar` | wysokość liter w dziesiątych częściach jednostki | 1–100 000 |
 | `kolor` | kolor liter | `#rrggbb` |
