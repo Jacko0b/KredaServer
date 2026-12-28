@@ -591,6 +591,30 @@ Do innych strzałka przychodzi tak jak [kształt](#kształt), dopiero gotowa.
 Plik trzeba najpierw wysłać na tę samą tablicę. `dodaj` i `zmien` ze skrótem, którego na niej nie ma, odrzuca całą listę, nawet
 gdy ten plik jest na innej tablicy tej osoby.
 
+### Tekst
+
+Zwykłe znaki, nigdy HTML. Wiersz łamie tylko `\n`.
+
+```json
+{"id": "2f7d0c3e-91a4-4b0e-9c55-7a1f3e6b8d24", "rodzaj": "tekst", "x": 1200, "y": -340, "szerokosc": 1735, "wysokosc": 648,
+ "fragmenty": [{"tekst": "Zażółć gęślą\njaźń", "rozmiar": 240, "kolor": "#000000"}]}
+```
+
+| Pole | Znaczenie | Zakres |
+|---|---|---|
+| `x`, `y` | lewy górny róg | jak w kresce |
+| `szerokosc`, `wysokosc` | rozmiar prostokąta z tekstem, w dziesiątych częściach jednostki. Mierzy go przeglądarka autora, bo serwer nie zna czcionki. | od 1, a prawy dolny róg jak `x` i `y` |
+| `fragmenty` | części tekstu po kolei, każda z własnym wyglądem | 1–500, razem najwyżej 10 000 znaków Unicode i co najmniej jeden inny niż spacja, tabulator lub nowy wiersz |
+| `tekst` | treść fragmentu | co najmniej jeden znak, bez znaków sterujących poza `\n` |
+| `rozmiar` | wysokość liter w dziesiątych częściach jednostki | 1–100 000 |
+| `kolor` | kolor liter | `#rrggbb` |
+
+- Czcionka to Open Sans, a wiersz ma wysokość 1,35 największego rozmiaru, jaki w nim jest.
+- Obrys to prostokąt powiększony z każdej strony o dziesiątą część największego rozmiaru, bo litery wystają, np. ogonek „j”.
+- Dziś przeglądarka zapisuje jeden fragment o rozmiarze 240.
+
+Do innych tekst przychodzi dopiero po zakończeniu pisania.
+
 ### Wspólne dla wszystkich rodzajów
 
 Brak współrzędnej lub rozmiaru jest błędem i nie oznacza zera. Nieznane pola serwer pomija. Nieznany rodzaj, nieznana operacja

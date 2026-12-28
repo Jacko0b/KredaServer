@@ -44,6 +44,8 @@ func czytajElement(dane []byte) (Element, error) {
 		element.Obrys, element.Wyglad, err = czytajKsztalt(dane)
 	case "strzalka":
 		element.Obrys, element.Wyglad, err = czytajStrzalke(dane)
+	case "tekst":
+		element.Obrys, element.Wyglad, err = czytajTekst(dane)
 	case "obraz":
 		element.Obrys, element.Wyglad, element.Obraz, err = czytajObraz(dane)
 	default:
