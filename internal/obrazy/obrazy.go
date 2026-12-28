@@ -22,6 +22,8 @@ const (
 	maksRozmiar = 10 << 20 // bajtów jednego pliku
 	maksRazem   = 5 << 30  // bajtów wszystkich plików
 
+	dlugoscSkrotu = 2 * sha256.Size // zapisanego szesnastkowo
+
 	// Plik, który dopiero przychodzi, ma ten przedrostek w nazwie, więc nie da się go wziąć za gotowy.
 	przedrostekWysylanych = "wysylany-"
 )
@@ -29,6 +31,7 @@ const (
 // Powody, dla których serwer nie przyjmuje albo nie oddaje obrazu.
 var (
 	ErrBrakObrazu      = errors.New("nie ma takiego obrazu")
+	ErrZlyOryginal     = errors.New("to nie jest skrót oryginału")
 	ErrInnySkrot       = errors.New("skrót nie zgadza się z treścią")
 	ErrZaDuzy          = errors.New("za duży plik")
 	ErrZaDuzoPikseli   = errors.New("za dużo pikseli")
@@ -85,13 +88,30 @@ func (o *Obrazy) Otworz(ctx context.Context, p konta.Przepustka, skrot string) (
 	return plik, typ, err
 }
 
+// Uzyj dodaje na tablicę z przepustki obraz, do którego osoba ma już dostęp na którejś ze swoich tablic, i zwraca jego skrót.
+// Może to być plik o innym skrócie niż podany, jeśli ta osoba sama powiązała go wcześniej z tym samym oryginałem. Pusty
+// oryginał znaczy, że nie ma czego wiązać. ErrBrakObrazu nie mówi, czy plik jest na cudzej tablicy.
+func (o *Obrazy) Uzyj(ctx context.Context, p konta.Przepustka, skrot, oryginal string) (string, error) {
+	if p.Pusta() {
+		return "", errPustaPrzepustka
+	}
+	if _, err := hex.DecodeString(oryginal); err != nil || oryginal != "" && len(oryginal) != dlugoscSkrotu {
+		return "", ErrZlyOryginal
+	}
+	uzyty, err := o.magazyn.UzyjPliku(ctx, p.Tablica(), p.Konto(), skrot, oryginal)
+	if errors.Is(err, magazyn.ErrBrak) {
+		return "", ErrBrakObrazu
+	}
+	return uzyty, err
+}
+
 // Przyjmij odbiera obraz i dodaje go na tablicę z przepustki. Rozmiar to zapowiedziana liczba bajtów albo -1, gdy nadawca
 // jej nie podał. Koniec ctx w trakcie odbierania znaczy, że osoba straciła prawo, więc obraz nie zostanie dodany.
 func (o *Obrazy) Przyjmij(ctx context.Context, p konta.Przepustka, skrot string, tresc io.Reader, rozmiar int64) error {
 	switch {
 	case p.Pusta():
 		return errPustaPrzepustka
-	case len(skrot) != hex.EncodedLen(sha256.Size): // taki nie będzie pasował do żadnej treści
+	case len(skrot) != dlugoscSkrotu: // taki nie będzie pasował do żadnej treści
 		return ErrInnySkrot
 	case rozmiar > maksRozmiar:
 		return ErrZaDuzy

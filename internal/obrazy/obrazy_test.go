@@ -107,6 +107,9 @@ func TestPustaPrzepustkaNicNieOtwiera(t *testing.T) {
 	if err := s.przyjmij(t.Context(), konta.Przepustka{}, plik); !errors.Is(err, errPustaPrzepustka) {
 		t.Errorf("wysłanie: błąd %v", err)
 	}
+	if _, err := s.Uzyj(t.Context(), konta.Przepustka{}, skrotPliku(plik), ""); !errors.Is(err, errPustaPrzepustka) {
+		t.Errorf("ponowne użycie: błąd %v", err)
+	}
 	if _, _, err := s.Otworz(t.Context(), konta.Przepustka{}, skrotPliku(plik)); !errors.Is(err, errPustaPrzepustka) {
 		t.Errorf("pobranie: błąd %v", err)
 	}
@@ -122,6 +125,23 @@ func TestPrzerwaneWysylanieNicNieZostawia(t *testing.T) {
 	s.zostaly()
 	if s.miejsce.bajty != 0 || len(s.miejsce.wysylane) != 0 {
 		t.Errorf("zostało zajęte miejsce: %d bajtów, wysyłania %v", s.miejsce.bajty, s.miejsce.wysylane)
+	}
+}
+
+func TestOryginalMusiBycSkrotem(t *testing.T) {
+	s := noweStanowisko(t)
+	plik := plikPNG(t, 1)
+	sprawdz(t, s.przyjmij(t.Context(), s.ola, plik))
+	dobry := skrotPliku([]byte("oryginał"))
+	for _, zly := range []string{"abc", dobry[1:], dobry + "00", "x" + dobry[1:]} {
+		if _, err := s.Uzyj(t.Context(), s.ola, skrotPliku(plik), zly); !errors.Is(err, ErrZlyOryginal) {
+			t.Errorf("oryginał %q: błąd %v, a miał być ErrZlyOryginal", zly, err)
+		}
+	}
+	for _, oryginal := range []string{"", dobry} {
+		if skrot, err := s.Uzyj(t.Context(), s.ola, skrotPliku(plik), oryginal); err != nil || skrot != skrotPliku(plik) {
+			t.Errorf("oryginał %q: skrót %q i błąd %v", oryginal, skrot, err)
+		}
 	}
 }
 
