@@ -14,7 +14,7 @@ Konta, tablice, zaproszenia i pliki obrazów obsługuje HTTP, a rysowanie [rozmo
 | `GET /api/tablice/{id}` | członek | 200 i `{"nazwa", "rola", "nick", "ostatniWidok"}`. `nick` to pytająca osoba, zapisany tak samo jak w [`osoby`](#od-serwera), a `ostatniWidok` to [miejsce, w którym zostawiła tablicę](#ostatni-widok). |
 | `PATCH /api/tablice/{id}` | członek | [zmiana nazwy](#nazwa-tablicy) |
 | `GET /api/tablice/{id}/ws` | członek | [rozmowa na żywo](#rozmowa-na-żywo) przez WebSocket, a na zwykłe żądanie 426 |
-| `POST /api/tablice/{id}/obrazy` | członek | [użycie obrazu, który ta osoba już ma](#obrazy) |
+| `POST /api/tablice/{id}/obrazy/{skrot}` | członek | [użycie obrazu, który ta osoba już ma](#obrazy) |
 | `PUT`, `GET`, `HEAD /api/tablice/{id}/obrazy/{skrot}` | członek | [wysłanie i pobranie obrazu](#obrazy) |
 | `/api/tablice/{id}/zaproszenia`, `/api/tablice/{id}/czlonkowie` | właściciel | [zapraszanie i usuwanie osób](#zaproszenia-i-członkowie) |
 | `GET /api/…`, każdy inny adres | każdy | 404 |
@@ -105,20 +105,20 @@ wysyła części adresu po `#`, więc klucz trafia do serwera tylko w treści ż
 Plik obrazu idzie przez HTTP, a na tablicy pokazuje go [element „obraz”](#obraz). `skrot` w adresie to SHA-256 treści pliku:
 64 cyfry szesnastkowe, małymi literami.
 
-**`POST /api/tablice/{id}/obrazy`** dodaje na tablicę plik, do którego osoba ma już dostęp, bo leży na którejś z jej tablic.
-Przeglądarka próbuje tego przed każdym wysłaniem. Treść to `{"skrot", "oryginal"}`.
+**`POST`** dodaje na tablicę plik, do którego osoba ma już dostęp, bo leży na którejś z jej tablic. Przeglądarka próbuje tego
+przed każdym wysłaniem. Treść to `{"oryginal"}` albo `{}`.
 
 | Odpowiedź | Kiedy |
 |---|---|
 | 200 i `{"skrot"}` | obraz o tym skrócie jest na tej tablicy, także wtedy, gdy był na niej wcześniej |
-| 400 | `oryginal` nie jest skrótem |
+| 400 | treść nie jest JSON-em albo `oryginal` nie jest skrótem |
 | 404 | osoba nie ma dostępu do takiego pliku i musi go wysłać. Odpowiedź jest taka sama, gdy plik leży na cudzej tablicy. To samo 404, z inną treścią, dostaje ktoś, kto nie jest członkiem. |
 
-- `oryginal` to SHA-256 pliku sprzed zmniejszenia. Można go pominąć. Zmniejszanie daje w różnych przeglądarkach różne bajty,
+- `oryginal` to SHA-256 pliku sprzed zmniejszenia. Zmniejszanie daje w różnych przeglądarkach różne bajty,
   więc po samym `skrot` nie widać, że to samo zdjęcie już tu jest.
 - Udana odpowiedź wiąże `oryginal` z plikiem, dlatego przeglądarka powtarza to żądanie po wysłaniu zmniejszonego zdjęcia.
 - Gdy osoba nie ma pliku o podanym `skrot`, serwer szuka tego, który sama powiązała z tym oryginałem. Odpowiedź podaje wtedy
-  jego skrót, inny niż w żądaniu, i to jego ma użyć element.
+  jego skrót, inny niż w adresie, i to jego ma użyć element.
 - Serwer nie widział oryginału, więc powiązanie służy tylko osobie, która je podała, i nie daje dostępu: gdy straci dostęp do
   pliku, dostanie 404. Jeden plik ma u jednej osoby jeden oryginał, ostatnio podany.
 

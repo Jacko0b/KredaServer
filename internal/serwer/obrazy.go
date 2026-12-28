@@ -1,4 +1,5 @@
-// Wysyłanie, ponowne użycie i pobieranie obrazów tablicy. Pliki i limity należą do pakietu obrazy, a tutaj powstają odpowiedzi HTTP.
+// Wysyłanie, ponowne użycie i pobieranie obrazów tablicy. Pliki i limity należą do pakietu obrazy, a tutaj powstają
+// odpowiedzi HTTP.
 
 package serwer
 
@@ -50,13 +51,13 @@ func (a api) wyslijObraz(w http.ResponseWriter, r *http.Request, przepustka kont
 
 // uzyjObrazu dodaje na tablicę obraz, który ta osoba już gdzieś ma, więc nie musi go wysyłać.
 func (a api) uzyjObrazu(w http.ResponseWriter, r *http.Request, przepustka konta.Przepustka) {
-	var dane struct{ Skrot, Oryginal string }
-	if !wczytajJSON(w, r, &dane, "skrot, oryginal") {
+	var dane struct{ Oryginal string }
+	if !wczytajJSON(w, r, &dane, "oryginal") {
 		return
 	}
 	var skrot string
 	dodano := a.dodajObraz(w, r, przepustka, "ponowne użycie obrazu", func(ctx context.Context) (err error) {
-		skrot, err = a.obrazy.Uzyj(ctx, przepustka, dane.Skrot, dane.Oryginal)
+		skrot, err = a.obrazy.Uzyj(ctx, przepustka, r.PathValue("skrot"), dane.Oryginal)
 		return err
 	})
 	if dodano {
