@@ -1,4 +1,5 @@
-// Wysyłanie i pobieranie obrazów tablicy. Pliki i limity należą do pakietu obrazy, a tutaj powstają odpowiedzi HTTP.
+// Wysyłanie, ponowne użycie i pobieranie obrazów tablicy. Pliki i limity należą do pakietu obrazy, a tutaj powstają
+// odpowiedzi HTTP.
 
 package serwer
 
@@ -18,6 +19,7 @@ var odmowyObrazu = []struct {
 	zdanie string
 }{
 	{obrazy.ErrBrakObrazu, http.StatusNotFound, "Nie ma takiego obrazu"},
+	{obrazy.ErrZlyOryginal, http.StatusBadRequest, "Skrót oryginału to 64 cyfry szesnastkowe"},
 	{obrazy.ErrNiedokonczony, http.StatusBadRequest, "Obraz nie dotarł w całości"},
 	{obrazy.ErrInnySkrot, http.StatusBadRequest, "Skrót w adresie nie zgadza się z plikiem"},
 	{obrazy.ErrZaDuzy, http.StatusRequestEntityTooLarge, "Plik jest za duży. Może mieć najwyżej 10 MB."},
@@ -39,22 +41,51 @@ func odmowObrazu(w http.ResponseWriter, co string, err error) {
 }
 
 func (a api) wyslijObraz(w http.ResponseWriter, r *http.Request, przepustka konta.Przepustka) {
-	// Treść może przychodzić długo, a obraz ma zostać dodany tylko wtedy, gdy osoba ma prawo także na końcu.
-	ctx, obecnosc, err := a.konta.DopokiMaPrawo(r.Context(), przepustka)
-	if err != nil {
-		odmowDostepu(w, "początek wysyłania obrazu", err)
+	dodano := a.dodajObraz(w, r, przepustka, "wysyłanie obrazu", func(ctx context.Context) error {
+		return a.obrazy.Przyjmij(ctx, przepustka, r.PathValue("skrot"), r.Body, r.ContentLength)
+	})
+	if dodano {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// uzyjObrazu dodaje na tablicę obraz, który ta osoba już gdzieś ma, więc nie musi go wysyłać.
+func (a api) uzyjObrazu(w http.ResponseWriter, r *http.Request, przepustka konta.Przepustka) {
+	var dane struct{ Oryginal string }
+	if !wczytajJSON(w, r, &dane, "oryginal") {
 		return
 	}
+	var skrot string
+	dodano := a.dodajObraz(w, r, przepustka, "ponowne użycie obrazu", func(ctx context.Context) (err error) {
+		skrot, err = a.obrazy.Uzyj(ctx, przepustka, r.PathValue("skrot"), dane.Oryginal)
+		return err
+	})
+	if dodano {
+		odpowiedzJSON(w, struct {
+			Skrot string `json:"skrot"`
+		}{skrot})
+	}
+}
+
+// dodajObraz wykonuje podane dodanie. Treść żądania może przychodzić długo, a obraz ma zostać dodany tylko wtedy, gdy osoba
+// ma prawo także na końcu, więc jego utrata kończy ctx. Na odmowę odpowiada samo i zwraca wtedy false.
+func (a api) dodajObraz(w http.ResponseWriter, r *http.Request, p konta.Przepustka, co string, dodaj func(ctx context.Context) error) bool {
+	ctx, obecnosc, err := a.konta.DopokiMaPrawo(r.Context(), p)
+	if err != nil {
+		odmowDostepu(w, co, err)
+		return false
+	}
 	defer obecnosc.Wyszla()
-	err = a.obrazy.Przyjmij(ctx, przepustka, r.PathValue("skrot"), r.Body, r.ContentLength)
+	err = dodaj(ctx)
 	switch {
 	case err == nil:
-		w.WriteHeader(http.StatusNoContent)
+		return true
 	case errors.Is(context.Cause(ctx), context.Canceled):
-		odmowDostepu(w, "wysyłanie obrazu", konta.ErrBrakTablicy)
+		odmowDostepu(w, co, konta.ErrBrakTablicy)
 	default:
-		odmowObrazu(w, "wysyłanie obrazu", err)
+		odmowObrazu(w, co, err)
 	}
+	return false
 }
 
 // pobierzObraz obsługuje też HEAD, czyli pytanie, czy obraz jest już na tej tablicy.

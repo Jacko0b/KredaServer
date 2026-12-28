@@ -64,6 +64,20 @@ func TestPrawoDoObrazuLiczySieWChwiliZapisuIOdczytu(t *testing.T) {
 		t.Errorf("w folderze zostało %q (błąd %v)", pliki, err)
 	}
 
+	// Kuba ma ten obraz u siebie, więc użyłby go na tablicy Oli bez wysyłania, gdyby nadal miał do niej prawo.
+	uKuby := "/api/tablice/" + utworz(t, h, kuba) + "/obrazy/" + hex.EncodeToString(skrot[:])
+	if w := zadanieZTrescia(t, h, "PUT", uKuby, bytes.NewReader(plik.Bytes()), kuba); w.Code != http.StatusNoContent {
+		t.Fatalf("wysłanie na własną tablicę: status %d: %s", w.Code, w.Body)
+	}
+	zaprosKube()
+	usunPoPytaniu := io.MultiReader(strings.NewReader("{"), gdyCzytany(usunKube), strings.NewReader("}"))
+	if w := zadanieZTrescia(t, h, "POST", adres, usunPoPytaniu, kuba); w.Code != http.StatusNotFound {
+		t.Errorf("ponowne użycie przez osobę usuniętą w trakcie: status %d, a miał być 404", w.Code)
+	}
+	if w := zadanie(t, h, "GET", adres, "", ola); w.Code != http.StatusNotFound {
+		t.Errorf("obraz osoby usuniętej w trakcie jest na tablicy: status %d, a miał być 404", w.Code)
+	}
+
 	zaprosKube()
 	if w := zadanieZTrescia(t, h, "PUT", adres, bytes.NewReader(plik.Bytes()), kuba); w.Code != http.StatusNoContent {
 		t.Fatalf("wysłanie: status %d: %s", w.Code, w.Body)

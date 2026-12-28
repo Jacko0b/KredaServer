@@ -14,6 +14,7 @@ Konta, tablice, zaproszenia i pliki obrazów obsługuje HTTP, a rysowanie [rozmo
 | `GET /api/tablice/{id}` | członek | 200 i `{"nazwa", "rola", "nick", "ostatniWidok"}`. `nick` to pytająca osoba, zapisany tak samo jak w [`osoby`](#od-serwera), a `ostatniWidok` to [miejsce, w którym zostawiła tablicę](#ostatni-widok). |
 | `PATCH /api/tablice/{id}` | członek | [zmiana nazwy](#nazwa-tablicy) |
 | `GET /api/tablice/{id}/ws` | członek | [rozmowa na żywo](#rozmowa-na-żywo) przez WebSocket, a na zwykłe żądanie 426 |
+| `POST /api/tablice/{id}/obrazy/{skrot}` | członek | [użycie obrazu, który ta osoba już ma](#obrazy) |
 | `PUT`, `GET`, `HEAD /api/tablice/{id}/obrazy/{skrot}` | członek | [wysłanie i pobranie obrazu](#obrazy) |
 | `/api/tablice/{id}/zaproszenia`, `/api/tablice/{id}/czlonkowie` | właściciel | [zapraszanie i usuwanie osób](#zaproszenia-i-członkowie) |
 | `GET /api/…`, każdy inny adres | każdy | 404 |
@@ -104,6 +105,23 @@ wysyła części adresu po `#`, więc klucz trafia do serwera tylko w treści ż
 Plik obrazu idzie przez HTTP, a na tablicy pokazuje go [element „obraz”](#obraz). `skrot` w adresie to SHA-256 treści pliku:
 64 cyfry szesnastkowe, małymi literami.
 
+**`POST`** dodaje na tablicę plik, do którego osoba ma już dostęp, bo leży na którejś z jej tablic. Przeglądarka próbuje tego
+przed każdym wysłaniem. Treść to `{"oryginal"}` albo `{}`.
+
+| Odpowiedź | Kiedy |
+|---|---|
+| 200 i `{"skrot"}` | obraz o tym skrócie jest na tej tablicy, także wtedy, gdy był na niej wcześniej |
+| 400 | treść nie jest JSON-em albo `oryginal` nie jest skrótem |
+| 404 | osoba nie ma dostępu do takiego pliku i musi go wysłać. Odpowiedź jest taka sama, gdy plik leży na cudzej tablicy. To samo 404, z inną treścią, dostaje ktoś, kto nie jest członkiem. |
+
+- `oryginal` to SHA-256 pliku sprzed zmniejszenia. Zmniejszanie daje w różnych przeglądarkach różne bajty,
+  więc po samym `skrot` nie widać, że to samo zdjęcie już tu jest.
+- Udana odpowiedź wiąże `oryginal` z plikiem, dlatego przeglądarka powtarza to żądanie po wysłaniu zmniejszonego zdjęcia.
+- Gdy osoba nie ma pliku o podanym `skrot`, serwer szuka tego, który sama powiązała z tym oryginałem. Odpowiedź podaje wtedy
+  jego skrót, inny niż w adresie, i to jego ma użyć element.
+- Serwer nie widział oryginału, więc powiązanie służy tylko osobie, która je podała, i nie daje dostępu: gdy straci dostęp do
+  pliku, dostanie 404. Jeden plik ma u jednej osoby jeden oryginał, ostatnio podany.
+
 **`PUT`** wysyła plik, a jego treść to same bajty. Nagłówka `Content-Type` serwer nie czyta, bo typ rozpoznaje po zawartości.
 
 | Odpowiedź | Kiedy |
@@ -129,9 +147,8 @@ Plik obrazu idzie przez HTTP, a na tablicy pokazuje go [element „obraz”](#ob
 - Każda odmowa ma powód po polsku, a z odrzuconego lub przerwanego wysyłania nic nie zostaje.
 
 **`GET`** oddaje te same bajty z właściwym `Content-Type`, a **`HEAD`** same nagłówki. Oba dotyczą obrazów tej tablicy: gdy obrazu
-na niej nie ma, odpowiedź to 404, także wtedy, gdy plik jest na innej. Kto chce użyć go na drugiej tablicy, wysyła go tam
-jeszcze raz, a na dysku i tak leży raz. Przeglądarka może obraz zapamiętać, ale przed każdym użyciem pyta serwer
-(`Cache-Control: private, no-cache` i `ETag`) i dostaje 304, jeśli nadal ma prawo.
+na niej nie ma, odpowiedź to 404, także wtedy, gdy plik jest na innej. Przeglądarka może obraz zapamiętać, ale
+przed każdym użyciem pyta serwer (`Cache-Control: private, no-cache` i `ETag`) i dostaje 304, jeśli nadal ma prawo.
 
 ## Strona
 
@@ -588,7 +605,7 @@ Do innych strzałka przychodzi tak jak [kształt](#kształt), dopiero gotowa.
 | `x`, `y` | lewy górny róg | jak w kresce |
 | `szerokosc`, `wysokosc` | rozmiar na tablicy w dziesiątych częściach jednostki, niezależny od liczby pikseli | 1–1 000 000 |
 
-Plik trzeba najpierw wysłać na tę samą tablicę. `dodaj` i `zmien` ze skrótem, którego na niej nie ma, odrzuca całą listę, nawet
+Plik trzeba najpierw [dodać](#obrazy) na tę samą tablicę. `dodaj` i `zmien` ze skrótem, którego na niej nie ma, odrzuca całą listę, nawet
 gdy ten plik jest na innej tablicy tej osoby.
 
 ### Tekst
